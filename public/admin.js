@@ -445,6 +445,7 @@ function renderRegistrosSection(container) {
           <option value="TODOS" ${regFilterRol === 'TODOS' ? 'selected' : ''}>Todos los Roles</option>
           <option value="Asistente" ${regFilterRol === 'Asistente' ? 'selected' : ''}>Asistente (Alumna)</option>
           <option value="Docente / Investigadora Asistente" ${regFilterRol === 'Docente / Investigadora Asistente' ? 'selected' : ''}>Docente / Investigadora</option>
+          <option value="Madre de Familia" ${regFilterRol === 'Madre de Familia' ? 'selected' : ''}>Madre de Familia</option>
           <option value="Ponente Magistral" ${regFilterRol === 'Ponente Magistral' ? 'selected' : ''}>Ponente Magistral</option>
           <option value="Panelista" ${regFilterRol === 'Panelista' ? 'selected' : ''}>Panelista</option>
           <option value="Comité Organizador" ${regFilterRol === 'Comité Organizador' ? 'selected' : ''}>Comité Organizador</option>
@@ -570,7 +571,7 @@ function abrirModalRegistro(editIndex = null) {
       <div class="form-group">
         <label>Modalidad de Participación (Rol en Constancia)</label>
         <select id="modRegRol" class="form-control">
-          ${['Asistente', 'Docente / Investigadora Asistente', 'Ponente Magistral', 'Panelista', 'Moderadora', 'Comité Organizador', 'Invitada Especial']
+          ${['Asistente', 'Docente / Investigadora Asistente', 'Madre de Familia', 'Ponente Magistral', 'Panelista', 'Moderadora', 'Comité Organizador', 'Invitada Especial']
             .map(opt => `<option value="${opt}" ${r.rol === opt ? 'selected' : ''}>${opt}</option>`).join('')}
         </select>
       </div>
