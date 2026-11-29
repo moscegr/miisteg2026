@@ -48,6 +48,80 @@ body {
   line-height: 1.6;
 }
 
+/* Cintillo Institucional Superior */
+.institutional-topbar {
+  background: linear-gradient(90deg, #1a083d 0%, #3b0764 50%, #0f3f4a 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 0.42rem 4%;
+  font-size: 0.76rem;
+  color: #e2e8f0;
+}
+
+.institutional-topbar-inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.inst-pill {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+  font-weight: 800;
+  padding: 0.12rem 0.65rem;
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+  font-size: 0.7rem;
+}
+
+.inst-divider {
+  opacity: 0.4;
+}
+
+.inst-fb-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #93c5fd;
+  text-decoration: none;
+  font-weight: 700;
+  margin-left: auto;
+  transition: color 0.2s;
+}
+
+.inst-fb-link:hover {
+  color: #ffffff;
+}
+
+.poster-zoom-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--cyan-400);
+  opacity: 0.88;
+}
+
+.fb-card-link {
+  text-decoration: none;
+  border-color: rgba(24, 119, 242, 0.45);
+  background: linear-gradient(135deg, rgba(24, 119, 242, 0.16), rgba(28, 15, 62, 0.78));
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.fb-card-link:hover {
+  transform: translateY(-2px);
+  border-color: rgba(96, 165, 250, 0.8);
+  box-shadow: 0 10px 25px rgba(24, 119, 242, 0.25);
+}
+
 /* Top Navbar */
 .navbar {
   position: sticky;
@@ -385,11 +459,12 @@ body {
 }
 
 .hero-title {
-  font-size: clamp(1.75rem, 3.6vw, 3.25rem);
+  font-size: clamp(1.75rem, 3.4vw, 3.1rem);
   font-weight: 900;
-  line-height: 1.14;
+  line-height: 1.13;
   margin-bottom: 0.85rem;
   letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 
 .hero-title .edicion-pill {
@@ -505,7 +580,9 @@ body {
 .countdown-box span {
   display: block;
   font-size: 1.35rem;
-  font-weight: 900;
+  font-weight: 800;
+  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
   color: var(--cyan-400);
   line-height: 1.1;
 }
@@ -1563,5 +1640,30 @@ body {
     flex-direction: column;
     align-items: flex-start;
     gap: 1.15rem;
+  }
+
+  .institutional-topbar {
+    display: none;
+  }
+}
+
+/* Accesibilidad de Teclado y Movimiento Reducido (ui-ux-pro-max) */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--cyan-400);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

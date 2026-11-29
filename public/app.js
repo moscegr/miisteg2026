@@ -108,7 +108,7 @@ function renderAll() {
 function renderConfig() {
   const c = appData.config || {};
   setText('navSiglas', c.siglas || 'MIISTEG');
-  setText('heroLema', '🔬 ' + (c.lemaSuperior || '¡LA CIENCIA Y LA INNOVACIÓN TIENEN VOZ DE MUJER EN GUERRERO!'));
+  setText('heroLema', c.lemaSuperior || '¡LA CIENCIA Y LA INNOVACIÓN TIENEN VOZ DE MUJER EN GUERRERO!');
   setText('heroTitulo', (c.titulo || 'FORO ESTATAL DE MUJERES EN LA CIENCIA Y TECNOLOGÍA').replace(/^1\.er\s*/i, ''));
   setText('heroSubtitulo', c.subtitulo || 'Mujeres Innovando el Futuro de Guerrero: Media Superior y Superior.');
   setText('heroDescripcion', c.descripcion || '');
@@ -153,15 +153,15 @@ function renderConfig() {
   }
 }
 
-// 2. Renderizar los 3 Ejes Temáticos con Imágenes Contextuales
+// 2. Renderizar los 3 Ejes Temáticos con Imágenes Contextuales e Iconos SVG
 function renderEjes() {
   const container = document.getElementById('ejesContainer');
   if (!container) return;
   const ejes = appData.ejes || [];
-  const icons = {
-    microscope: '🔬',
-    dna: '🧬',
-    rocket: '🚀'
+  const svgIcons = {
+    microscope: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/><path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3"/></svg>',
+    dna: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 15c6.667-6 13.333 0 20-6"/><path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993"/><path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993"/><path d="m17 6-2.5-2.5"/><path d="m14 8-1-1"/><path d="m7 18 2.5 2.5"/><path d="m3.5 14.5.5.5"/><path d="m20 9 .5.5"/><path d="m6.5 12.5 1 1"/><path d="m16.5 10.5 1 1"/><path d="m10 16 1.5 1.5"/></svg>',
+    rocket: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>'
   };
   const defaultImages = {
     'eje-1': '/uploads/ponencia-saberes-locales.jpg',
@@ -179,9 +179,9 @@ function renderEjes() {
           loading="lazy"
         />
         <div class="eje-card-body">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.65rem;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
             <span class="eje-badge" style="background:${e.color || '#db2777'}33; border:1px solid ${e.color || '#db2777'}">${escapeHtml(e.numero)}</span>
-            <span style="font-size:1.65rem;">${icons[e.icono] || '✨'}</span>
+            <span style="color:${e.color || '#f472b6'}; display:inline-flex;">${svgIcons[e.icono] || svgIcons.microscope}</span>
           </div>
           <h3>${escapeHtml(e.titulo)}</h3>
           <p>${escapeHtml(e.descripcion)}</p>
@@ -235,12 +235,22 @@ function renderPrograma() {
           <tbody>
             ${lista.map(act => `
               <tr>
-                <td><span class="horario-chip">🕒 ${escapeHtml(act.horario)}</span></td>
+                <td>
+                  <span class="horario-chip" style="font-family:'JetBrains Mono', monospace; font-variant-numeric:tabular-nums;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    ${escapeHtml(act.horario)}
+                  </span>
+                </td>
                 <td>
                   <div class="actividad-title">${escapeHtml(act.actividad)}</div>
                   ${act.detalle ? `<div class="actividad-detalle">${escapeHtml(act.detalle)}</div>` : ''}
                 </td>
-                <td><span class="duracion-chip">⏱️ ${escapeHtml(act.duracion || '')}</span></td>
+                <td>
+                  <span class="duracion-chip">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/></svg>
+                    ${escapeHtml(act.duracion || '')}
+                  </span>
+                </td>
               </tr>
             `).join('')}
           </tbody>
@@ -287,14 +297,14 @@ function renderPonencias() {
           <span class="tag-chip" style="background:rgba(255,255,255,0.1); color:#fff;">${escapeHtml(p.turno || '')}</span>
         </div>
         <h3 class="card-title">${escapeHtml(p.titulo)}</h3>
-        <div class="card-speaker">👩‍🔬 ${escapeHtml(p.ponente)}</div>
-        <div class="card-inst">🏛️ ${escapeHtml(p.institucion || '')}</div>
+        <div class="card-speaker">${escapeHtml(p.ponente)}</div>
+        <div class="card-inst">${escapeHtml(p.institucion || '')}</div>
         <p class="card-desc">${escapeHtml(p.resumen || '')}</p>
         <div class="card-footer">
-          <span style="font-size:0.82rem; font-weight:700; color:var(--cyan-400);">🕒 ${escapeHtml(p.horario || '')}</span>
+          <span style="font-size:0.82rem; font-weight:700; color:var(--cyan-400); font-family:'JetBrains Mono', monospace;">${escapeHtml(p.horario || '')}</span>
           <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-            ${p.videoUrl ? `<a href="${escapeHtml(p.videoUrl)}" target="_blank" class="btn btn-primary btn-sm">🔴 Ver Video / En Vivo</a>` : ''}
-            ${p.documentoUrl ? `<a href="${escapeHtml(p.documentoUrl)}" class="btn btn-outline btn-sm">📄 Info / Material</a>` : ''}
+            ${p.videoUrl ? `<a href="${escapeHtml(p.videoUrl)}" target="_blank" class="btn btn-primary btn-sm">Ver Transmisión</a>` : ''}
+            ${p.documentoUrl ? `<a href="${escapeHtml(p.documentoUrl)}" class="btn btn-outline btn-sm">Ver Programa</a>` : ''}
           </div>
         </div>
       </div>
