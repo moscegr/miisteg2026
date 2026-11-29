@@ -1854,6 +1854,10 @@ function renderConfigSection(container) {
           <label>Correo Electrónico Oficial</label>
           <input type="email" id="cfgEmail" class="form-control" value="${escapeHtml(c.contactoEmail || 'mujeresinvestigadorasguerrero@gmail.com')}" />
         </div>
+        <div class="form-group">
+          <label>Facebook Oficial DGETI Guerrero (URL)</label>
+          <input type="text" id="cfgFacebookUrl" class="form-control" value="${escapeHtml(c.facebookDgetiUrl || 'https://www.facebook.com/DGETI.GUERRER')}" />
+        </div>
         <div class="form-group full">
           <label>Hashtags Oficiales (separados por coma)</label>
           <input type="text" id="cfgHashtags" class="form-control" value="${escapeHtml((c.hashtags || []).join(', '))}" />
@@ -1911,6 +1915,7 @@ async function guardarConfigGeneral(e) {
     contactoNombre: document.getElementById('cfgContactoNombre').value.trim(),
     contactoTelefono: document.getElementById('cfgTelefono').value.trim(),
     contactoEmail: document.getElementById('cfgEmail').value.trim(),
+    facebookDgetiUrl: document.getElementById('cfgFacebookUrl').value.trim() || 'https://www.facebook.com/DGETI.GUERRER',
     hashtags
   };
   await saveAdminData({ config }, 'Configuración general actualizada en MongoDB');

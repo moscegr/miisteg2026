@@ -133,6 +133,11 @@ function renderConfig() {
     emailEl.href = 'mailto:' + (c.contactoEmail || 'mujeresinvestigadorasguerrero@gmail.com');
   }
 
+  const fbEl = document.getElementById('infoFacebookLink');
+  if (fbEl) {
+    fbEl.href = c.facebookDgetiUrl || 'https://www.facebook.com/DGETI.GUERRER';
+  }
+
   const hashContainer = document.getElementById('footerHashtags');
   if (hashContainer) {
     const tags = c.hashtags || ['#MIISTEG', '#MujeresEnLaCiencia', '#MujeresSTEM', '#Guerrero'];
