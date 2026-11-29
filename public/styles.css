@@ -251,16 +251,121 @@ body {
 /* Hero Section */
 .hero {
   position: relative;
-  padding: 3rem 4% 2.5rem;
-  max-width: 1380px;
+  padding: 2rem 3% 2.5rem;
+  max-width: 1480px;
   margin: 0 auto;
+}
+
+/* Posición 1: Banner Superior Horizontal DGETI Guerrero */
+.hero-top-banner-wrap {
+  max-width: 980px;
+  margin: 0 auto 1.85rem;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid rgba(244, 114, 182, 0.4);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  background: rgba(15, 7, 40, 0.6);
+}
+
+.hero-top-banner-img {
+  width: 100%;
+  height: auto;
+  max-height: 220px;
+  object-fit: cover;
+  display: block;
+  cursor: pointer;
+  transition: transform 0.3s ease;
+}
+
+.hero-top-banner-img:hover {
+  transform: scale(1.015);
 }
 
 .hero-grid {
   display: grid;
   grid-template-columns: 1.2fr 0.8fr;
-  gap: 2.5rem;
+  gap: 2.2rem;
   align-items: center;
+}
+
+.hero-grid.hero-grid-3col {
+  grid-template-columns: 300px 1fr 330px;
+  gap: 1.85rem;
+  align-items: center;
+}
+
+/* Posición 2: Cartel Izquierdo DGETI Guerrero */
+.hero-left-poster {
+  display: flex;
+  justify-content: center;
+}
+
+.left-poster-card {
+  background: linear-gradient(160deg, rgba(35, 16, 78, 0.9), rgba(16, 9, 40, 0.92));
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  border-radius: 22px;
+  padding: 0.75rem;
+  box-shadow: 0 12px 36px rgba(6, 182, 212, 0.25);
+  max-width: 300px;
+  width: 100%;
+}
+
+.left-poster-card img {
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+  display: block;
+  cursor: pointer;
+  transition: transform 0.3s ease;
+}
+
+.left-poster-card img:hover {
+  transform: scale(1.02);
+}
+
+/* Posición "Yo": Semblanza Destacada entre Programa y Ponencias */
+.semblanza-featured-wrap {
+  margin-top: 2.75rem;
+  display: flex;
+  justify-content: center;
+}
+
+.semblanza-featured-card {
+  background: linear-gradient(160deg, rgba(35, 16, 78, 0.88), rgba(16, 9, 40, 0.92));
+  border: 1px solid rgba(244, 114, 182, 0.42);
+  border-radius: 24px;
+  padding: 1.15rem;
+  max-width: 620px;
+  width: 100%;
+  box-shadow: 0 16px 45px rgba(219, 39, 119, 0.3);
+  text-align: center;
+}
+
+.semblanza-header-pill {
+  display: inline-block;
+  padding: 0.35rem 1rem;
+  border-radius: 999px;
+  background: rgba(219, 39, 119, 0.2);
+  border: 1px solid rgba(244, 114, 182, 0.45);
+  color: #fbcfe8;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 0.85rem;
+}
+
+.semblanza-featured-img {
+  width: 100%;
+  height: auto;
+  border-radius: 16px;
+  display: block;
+  cursor: pointer;
+  transition: transform 0.3s ease;
+}
+
+.semblanza-featured-img:hover {
+  transform: scale(1.015);
 }
 
 .badge-lema {
@@ -1322,9 +1427,10 @@ body {
   }
 
   .hero-grid,
+  .hero-grid.hero-grid-3col,
   .dual-panel {
     grid-template-columns: 1fr;
-    gap: 2rem;
+    gap: 1.75rem;
   }
 }
 
