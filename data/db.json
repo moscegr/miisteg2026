@@ -256,6 +256,14 @@
   ],
   "galeria": [
     {
+      "id": "gal-banner-madres-qr",
+      "titulo": "Invitación Especial a Madres de Familia — Banner con Código QR",
+      "categoria": "Difusión Oficial • Madres de Familia",
+      "descripcion": "Banner oficial de invitación especial para madres de estudiantes de Educación Media Superior y Superior con código QR directo al registro.",
+      "url": "/uploads/banner-madres-familia-qr-1920x1080.png",
+      "fecha": "2026-12-01"
+    },
+    {
       "id": "gal-banner-qr",
       "titulo": "Banner Oficial del Evento con Código QR de Registro",
       "categoria": "Difusión Oficial • QR",
