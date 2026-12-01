@@ -256,6 +256,14 @@
   ],
   "galeria": [
     {
+      "id": "gal-banner-qr",
+      "titulo": "Banner Oficial del Evento con Código QR de Registro",
+      "categoria": "Difusión Oficial • QR",
+      "descripcion": "Banner oficial en alta definición (1920×1080) del 1.er Foro Estatal MIISTEG 2026 con código QR directo al registro en línea.",
+      "url": "/uploads/banner-oficial-qr-1920x1080.png",
+      "fecha": "2026-12-01"
+    },
+    {
       "id": "gal-1",
       "titulo": "Investigación Aplicada y Saberes Locales en Guerrero",
       "categoria": "Eje 1 • Investigación",
