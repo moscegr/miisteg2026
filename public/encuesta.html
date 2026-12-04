@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Encuesta de Evaluación Final | 1.er Foro Estatal MIISTEG 2026</title>
+  <link rel="icon" type="image/png" href="/uploads/logo-miisteg-transparent.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/encuesta.css" />
+</head>
+<body>
+
+  <!-- Encabezado Institucional -->
+  <header class="enc-header">
+    <div class="enc-header-inner">
+      <a href="/" class="enc-brand">
+        <div class="enc-logo-ring">
+          <img src="/uploads/logo-miisteg-transparent.png" alt="Logo MIISTEG" />
+        </div>
+        <div>
+          <strong>MIISTEG 2026</strong>
+          <span>1.er Foro Estatal de Mujeres en la Ciencia y Tecnología</span>
+        </div>
+      </a>
+
+      <div class="enc-header-actions">
+        <a href="/" class="btn btn-outline btn-sm">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          Volver al Portal
+        </a>
+        <a href="/#constancias" class="btn btn-teal btn-sm">
+          Constancias
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Contenedor Principal de la Encuesta -->
+  <main class="enc-main">
+    <!-- Tarjeta de Portada del Instrumento -->
+    <section class="enc-hero-card">
+      <div class="enc-hero-top">
+        <div class="enc-logos-strip">
+          <img src="/uploads/logo-dgeti-guerrero-clean.png" alt="DGETI Guerrero" class="logo-dgeti-sm" />
+          <span class="logo-sep"></span>
+          <img src="/uploads/logo-oficial-miisteg.png" alt="MIISTEG Guerrero" class="logo-miisteg-sm" />
+        </div>
+        <span class="enc-badge">Evaluación y Diagnóstico Oficial</span>
+      </div>
+
+      <h1 id="encTitulo">Instrumento diagnóstico y de evaluación del 1.er Foro Estatal de Mujeres en la Ciencia y Tecnología – MIISTEG</h1>
+      <p id="encDescripcion" class="enc-desc">
+        Encuesta voluntaria posterior al foro (aprox. 8–12 minutos). Su propósito es evaluar la experiencia, identificar intereses, necesidades de formación, barreras de acceso y oportunidades de participación para orientar futuras acciones de MIISTEG.
+      </p>
+
+      <!-- Barra de Progreso -->
+      <div class="enc-progress-wrap" id="encProgressWrap">
+        <div class="enc-progress-meta">
+          <span id="encStepLabel">Cargando instrumento...</span>
+          <span id="encPercentLabel" class="mono">0%</span>
+        </div>
+        <div class="enc-progress-track">
+          <div class="enc-progress-fill" id="encProgressFill" style="width:0%;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Estado de Carga / Encuesta Cerrada -->
+    <div id="encStatusBox" style="display:none;" class="enc-card"></div>
+
+    <!-- Formulario Wizard por Secciones -->
+    <form id="encForm" class="enc-card" onsubmit="handleSurveySubmit(event)" novalidate style="display:none;">
+      <div class="enc-section-header">
+        <span class="enc-section-chip" id="secCounterChip">Sección 1</span>
+        <h2 id="secTitleHeading">Cargando...</h2>
+      </div>
+
+      <div id="secQuestionsContainer" class="enc-questions-list"></div>
+
+      <div id="secErrorBanner" class="enc-error-banner" style="display:none;"></div>
+
+      <div class="enc-nav-footer">
+        <button type="button" id="btnPrevSec" class="btn btn-outline" onclick="prevSection()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          Sección Anterior
+        </button>
+
+        <div class="enc-nav-right">
+          <button type="button" id="btnNextSec" class="btn btn-primary" onclick="nextSection()">
+            Siguiente Sección
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+
+          <button type="submit" id="btnSubmitEnc" class="btn btn-teal" style="display:none;">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            Enviar Encuesta Final
+          </button>
+        </div>
+      </div>
+    </form>
+
+    <!-- Pantalla de Confirmación -->
+    <section id="encSuccessScreen" class="enc-card enc-success-card" style="display:none;">
+      <div class="success-icon-circle">
+        <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+      </div>
+      <span class="enc-badge" style="margin-bottom:0.75rem;">Respuesta Registrada Exitosamente</span>
+      <h2>¡Muchas gracias por tu participación!</h2>
+      <p id="encConfirmMsg" class="enc-confirm-msg"></p>
+      <div class="enc-folio-pill">
+        Folio de registro de encuesta: <strong id="encConfirmFolio" class="mono">ENC-2026-0001</strong>
+      </div>
+      <div class="enc-success-actions">
+        <a href="/#constancias" class="btn btn-primary">Consultar mi Constancia</a>
+        <a href="/" class="btn btn-outline">Volver al Portal Principal</a>
+        <button type="button" class="btn btn-teal" onclick="resetSurvey()">Responder de Nuevo</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="enc-footer">
+    <p><strong>MIISTEG</strong> • Oficina Estatal de la DGETI Guerrero y sus 16 Planteles • 1.er Foro Estatal de Mujeres en la Ciencia y Tecnología</p>
+  </footer>
+
+  <div class="toast-container" id="toastContainer"></div>
+  <script src="/encuesta.js"></script>
+</body>
+</html>

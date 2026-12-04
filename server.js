@@ -3,6 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const url = require('url');
 const { MongoClient, Binary } = require('mongodb');
+const ExcelJS = require('exceljs');
+const { DEFAULT_ENCUESTA_CONFIG } = require('./data/encuesta-seed');
 
 const PORT = Number(process.env.PORT) || 3000;
 const MONGODB_URI =
@@ -25,10 +27,21 @@ let mongoClient = null;
 let mongoDb = null;
 let mongoConnected = false;
 
+function cloneDefaultEncuesta() {
+  return JSON.parse(JSON.stringify(DEFAULT_ENCUESTA_CONFIG));
+}
+
 function readSeedJSON() {
   try {
     const raw = fs.readFileSync(DB_PATH, 'utf8');
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    if (!parsed.encuestaConfig || !Array.isArray(parsed.encuestaConfig.secciones)) {
+      parsed.encuestaConfig = cloneDefaultEncuesta();
+    }
+    if (!Array.isArray(parsed.encuestaRespuestas)) {
+      parsed.encuestaRespuestas = [];
+    }
+    return parsed;
   } catch (err) {
     console.error('Error leyendo seed db.json:', err.message);
     return {
@@ -38,14 +51,17 @@ function readSeedJSON() {
       ponencias: [],
       videos: [],
       galeria: [],
-      registros: []
+      registros: [],
+      encuestaConfig: cloneDefaultEncuesta(),
+      encuestaRespuestas: []
     };
   }
 }
 
 function writeFallbackJSON(data) {
   try {
-    fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2), 'utf8');
+    const { storage, ...clean } = data;
+    fs.writeFileSync(DB_PATH, JSON.stringify(clean, null, 2), 'utf8');
   } catch (err) {
     console.warn('No se pudo escribir respaldo local db.json:', err.message);
   }
@@ -65,9 +81,11 @@ async function initMongo() {
     const seed = readSeedJSON();
     const stateCol = mongoDb.collection('portal_state');
     const regCol = mongoDb.collection('registros');
+    const encCol = mongoDb.collection('encuesta_respuestas');
 
     await regCol.createIndex({ folio: 1 }, { unique: false });
     await regCol.createIndex({ email: 1 }, { unique: false });
+    await encCol.createIndex({ fechaEnvio: -1 }, { unique: false });
 
     const existingState = await stateCol.findOne({ _id: 'main' });
     if (!existingState) {
@@ -79,14 +97,23 @@ async function initMongo() {
         ponencias: seed.ponencias || [],
         videos: seed.videos || [],
         galeria: seed.galeria || [],
+        encuestaConfig: seed.encuestaConfig || cloneDefaultEncuesta(),
         updatedAt: new Date()
       });
       console.log('[MongoDB] Colección portal_state inicializada con datos semilla de MIISTEG.');
-    } else if (existingState.config && existingState.config.constanciasLiberadas === true && !existingState.config.manualOverrideSet) {
-      await stateCol.updateOne(
-        { _id: 'main' },
-        { $set: { 'config.constanciasLiberadas': false, 'config.manualOverrideSet': true } }
-      );
+    } else {
+      const updates = {};
+      if (existingState.config && existingState.config.constanciasLiberadas === true && !existingState.config.manualOverrideSet) {
+        updates['config.constanciasLiberadas'] = false;
+        updates['config.manualOverrideSet'] = true;
+      }
+      if (!existingState.encuestaConfig || !Array.isArray(existingState.encuestaConfig.secciones)) {
+        updates.encuestaConfig = seed.encuestaConfig || cloneDefaultEncuesta();
+        console.log('[MongoDB] Encuesta final MIISTEG inicializada en portal_state.');
+      }
+      if (Object.keys(updates).length > 0) {
+        await stateCol.updateOne({ _id: 'main' }, { $set: updates });
+      }
     }
 
     const regCount = await regCol.countDocuments();
@@ -106,8 +133,10 @@ async function getFullData() {
     try {
       const stateCol = mongoDb.collection('portal_state');
       const regCol = mongoDb.collection('registros');
+      const encCol = mongoDb.collection('encuesta_respuestas');
       const state = (await stateCol.findOne({ _id: 'main' })) || {};
       const registros = await regCol.find({}).sort({ fechaRegistro: 1 }).toArray();
+      const encuestaRespuestas = await encCol.find({}).sort({ fechaEnvio: -1 }).toArray();
       return {
         storage: 'mongodb',
         config: state.config || {},
@@ -116,7 +145,9 @@ async function getFullData() {
         ponencias: state.ponencias || [],
         videos: state.videos || [],
         galeria: state.galeria || [],
-        registros: registros.map(({ _id, ...rest }) => rest)
+        registros: registros.map(({ _id, ...rest }) => rest),
+        encuestaConfig: state.encuestaConfig || cloneDefaultEncuesta(),
+        encuestaRespuestas: encuestaRespuestas.map(({ _id, ...rest }) => rest)
       };
     } catch (err) {
       console.error('[MongoDB] Error consultando datos:', err.message);
@@ -135,7 +166,9 @@ async function updatePortalData(partialUpdate) {
     ponencias: partialUpdate.ponencias !== undefined ? partialUpdate.ponencias : current.ponencias,
     videos: partialUpdate.videos !== undefined ? partialUpdate.videos : current.videos,
     galeria: partialUpdate.galeria !== undefined ? partialUpdate.galeria : current.galeria,
-    registros: partialUpdate.registros !== undefined ? partialUpdate.registros : current.registros
+    registros: partialUpdate.registros !== undefined ? partialUpdate.registros : current.registros,
+    encuestaConfig: partialUpdate.encuestaConfig !== undefined ? partialUpdate.encuestaConfig : current.encuestaConfig,
+    encuestaRespuestas: partialUpdate.encuestaRespuestas !== undefined ? partialUpdate.encuestaRespuestas : current.encuestaRespuestas
   };
 
   if (mongoConnected && mongoDb) {
@@ -150,6 +183,7 @@ async function updatePortalData(partialUpdate) {
           ponencias: merged.ponencias,
           videos: merged.videos,
           galeria: merged.galeria,
+          encuestaConfig: merged.encuestaConfig,
           updatedAt: new Date()
         }
       },
@@ -161,6 +195,14 @@ async function updatePortalData(partialUpdate) {
       await regCol.deleteMany({});
       if (merged.registros.length > 0) {
         await regCol.insertMany(merged.registros.map(r => ({ ...r })));
+      }
+    }
+
+    if (partialUpdate.encuestaRespuestas !== undefined) {
+      const encCol = mongoDb.collection('encuesta_respuestas');
+      await encCol.deleteMany({});
+      if (merged.encuestaRespuestas.length > 0) {
+        await encCol.insertMany(merged.encuestaRespuestas.map(r => ({ ...r })));
       }
     }
   }
@@ -202,6 +244,170 @@ async function createRegistro(body) {
   const updatedRegistros = [...(current.registros || []), nuevoRegistro];
   writeFallbackJSON({ ...current, registros: updatedRegistros });
   return nuevoRegistro;
+}
+
+async function createEncuestaRespuesta(body) {
+  const current = await getFullData();
+  const encCfg = current.encuestaConfig || cloneDefaultEncuesta();
+  if (encCfg.activa === false) {
+    throw new Error('La encuesta de evaluación se encuentra cerrada temporalmente.');
+  }
+
+  const respuestas = body.respuestas && typeof body.respuestas === 'object' ? body.respuestas : {};
+  const nextNum = (current.encuestaRespuestas ? current.encuestaRespuestas.length : 0) + 1;
+  const folioEncuesta = `ENC-2026-${String(nextNum).padStart(4, '0')}`;
+
+  const registro = {
+    id: 'enc-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+    folio: folioEncuesta,
+    fechaEnvio: new Date().toISOString(),
+    respuestas
+  };
+
+  if (mongoConnected && mongoDb) {
+    await mongoDb.collection('encuesta_respuestas').insertOne({ ...registro });
+  }
+
+  const updatedList = [registro, ...(current.encuestaRespuestas || [])];
+  writeFallbackJSON({ ...current, encuestaRespuestas: updatedList });
+  return registro;
+}
+
+async function deleteEncuestaRespuesta(id) {
+  const current = await getFullData();
+  if (mongoConnected && mongoDb) {
+    await mongoDb.collection('encuesta_respuestas').deleteOne({ id });
+  }
+  const updatedList = (current.encuestaRespuestas || []).filter(r => r.id !== id);
+  writeFallbackJSON({ ...current, encuestaRespuestas: updatedList });
+  return updatedList;
+}
+
+async function generateEncuestaExcelBuffer() {
+  const data = await getFullData();
+  const encCfg = data.encuestaConfig || cloneDefaultEncuesta();
+  const respuestas = data.encuestaRespuestas || [];
+
+  const allItems = [];
+  (encCfg.secciones || []).forEach(sec => {
+    (sec.items || []).forEach(item => {
+      allItems.push({ ...item, sectionTitle: sec.title });
+    });
+  });
+
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'Plataforma MIISTEG 2026';
+  workbook.created = new Date();
+
+  // HOJA 1: Respuestas Individuales Completas
+  const ws = workbook.addWorksheet('Respuestas Encuesta', {
+    views: [{ state: 'frozen', ySplit: 1 }]
+  });
+
+  const columns = [
+    { header: 'Folio', key: 'folio', width: 18 },
+    { header: 'Fecha y Hora', key: 'fecha', width: 22 }
+  ];
+  allItems.forEach(item => {
+    columns.push({
+      header: item.label || item.question,
+      key: item.id,
+      width: Math.min(42, Math.max(18, (item.label || item.question || '').length + 6))
+    });
+  });
+  ws.columns = columns;
+
+  // Estilo encabezado Hoja 1
+  const headerRow = ws.getRow(1);
+  headerRow.height = 28;
+  headerRow.eachCell(cell => {
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 11 };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4C1D95' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    cell.border = {
+      top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      bottom: { style: 'medium', color: { argb: 'FFDB2777' } },
+      left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+    };
+  });
+
+  respuestas.forEach(resp => {
+    const rowObj = {
+      folio: resp.folio || resp.id,
+      fecha: resp.fechaEnvio ? new Date(resp.fechaEnvio).toLocaleString('es-MX') : ''
+    };
+    allItems.forEach(item => {
+      const val = (resp.respuestas || {})[item.id];
+      if (Array.isArray(val)) {
+        rowObj[item.id] = val.join(', ');
+      } else {
+        rowObj[item.id] = val !== undefined && val !== null ? String(val) : '';
+      }
+    });
+    const added = ws.addRow(rowObj);
+    added.eachCell(cell => {
+      cell.alignment = { vertical: 'top', wrapText: true };
+    });
+  });
+
+  // HOJA 2: Resumen Estadístico por Pregunta y Opción
+  const wsSummary = workbook.addWorksheet('Resumen Estadístico', {
+    views: [{ state: 'frozen', ySplit: 1 }]
+  });
+  wsSummary.columns = [
+    { header: 'Sección', key: 'seccion', width: 36 },
+    { header: 'Etiqueta', key: 'etiqueta', width: 24 },
+    { header: 'Pregunta', key: 'pregunta', width: 52 },
+    { header: 'Opción / Respuesta', key: 'opcion', width: 36 },
+    { header: 'Total Respuestas', key: 'conteo', width: 18 },
+    { header: 'Porcentaje (%)', key: 'porcentaje', width: 16 }
+  ];
+
+  const sumHeader = wsSummary.getRow(1);
+  sumHeader.height = 26;
+  sumHeader.eachCell(cell => {
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 11 };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBE185D' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+  });
+
+  allItems
+    .filter(item => item.type === 'MULTIPLE' || item.type === 'CHECKBOX')
+    .forEach(item => {
+      const counts = {};
+      (item.options || []).forEach(opt => {
+        counts[opt] = 0;
+      });
+      let answeredCount = 0;
+
+      respuestas.forEach(r => {
+        const val = (r.respuestas || {})[item.id];
+        if (Array.isArray(val) && val.length > 0) {
+          answeredCount++;
+          val.forEach(v => {
+            counts[v] = (counts[v] || 0) + 1;
+          });
+        } else if (typeof val === 'string' && val.trim()) {
+          answeredCount++;
+          counts[val] = (counts[val] || 0) + 1;
+        }
+      });
+
+      Object.entries(counts).forEach(([opt, count]) => {
+        const pct = answeredCount > 0 ? Number(((count / answeredCount) * 100).toFixed(1)) : 0;
+        wsSummary.addRow({
+          seccion: item.sectionTitle,
+          etiqueta: item.label,
+          pregunta: item.question,
+          opcion: opt,
+          conteo: count,
+          porcentaje: pct
+        });
+      });
+    });
+
+  return workbook.xlsx.writeBuffer();
 }
 
 function sendJSON(res, status, payload) {
@@ -321,6 +527,79 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // === API ENCUESTA FINAL DEL FORO ===
+  if (pathname === '/api/encuesta/config' && req.method === 'GET') {
+    const data = await getFullData();
+    return sendJSON(res, 200, {
+      ok: true,
+      storage: data.storage,
+      encuestaConfig: data.encuestaConfig || cloneDefaultEncuesta()
+    });
+  }
+
+  if (pathname === '/api/encuesta/config' && req.method === 'PUT') {
+    try {
+      const body = await parseBody(req);
+      const updated = await updatePortalData({ encuestaConfig: body.encuestaConfig || body });
+      return sendJSON(res, 200, {
+        ok: true,
+        storage: mongoConnected ? 'mongodb' : 'local-json',
+        encuestaConfig: updated.encuestaConfig
+      });
+    } catch (err) {
+      return sendJSON(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  if (pathname === '/api/encuesta/responder' && req.method === 'POST') {
+    try {
+      const body = await parseBody(req);
+      const saved = await createEncuestaRespuesta(body);
+      return sendJSON(res, 201, {
+        ok: true,
+        storage: mongoConnected ? 'mongodb' : 'local-json',
+        respuesta: saved
+      });
+    } catch (err) {
+      return sendJSON(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  if (pathname === '/api/encuesta/respuestas' && req.method === 'GET') {
+    const data = await getFullData();
+    return sendJSON(res, 200, {
+      ok: true,
+      storage: data.storage,
+      encuestaConfig: data.encuestaConfig || cloneDefaultEncuesta(),
+      respuestas: data.encuestaRespuestas || []
+    });
+  }
+
+  if (pathname.startsWith('/api/encuesta/respuestas/') && req.method === 'DELETE') {
+    try {
+      const id = decodeURIComponent(pathname.replace('/api/encuesta/respuestas/', ''));
+      const remaining = await deleteEncuestaRespuesta(id);
+      return sendJSON(res, 200, { ok: true, count: remaining.length });
+    } catch (err) {
+      return sendJSON(res, 400, { ok: false, error: err.message });
+    }
+  }
+
+  if (pathname === '/api/encuesta/export-xlsx' && req.method === 'GET') {
+    try {
+      const buffer = await generateEncuestaExcelBuffer();
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': 'attachment; filename="Encuesta-Final-Foro-MIISTEG-2026.xlsx"',
+        'Content-Length': buffer.length
+      });
+      return res.end(buffer);
+    } catch (err) {
+      console.error('[Excel Export] Error:', err);
+      return sendJSON(res, 500, { ok: false, error: 'No se pudo generar el archivo Excel.' });
+    }
+  }
+
   // API: Subida de archivos (guarda en disco Y en MongoDB para persistencia en Coolify)
   if (pathname === '/api/upload' && req.method === 'POST') {
     try {
@@ -385,6 +664,8 @@ const server = http.createServer(async (req, res) => {
     safePath = '/index.html';
   } else if (safePath === '/admin' || safePath === '\\admin' || safePath === '/admin/' || safePath === '\\admin\\') {
     safePath = '/admin.html';
+  } else if (safePath === '/encuesta' || safePath === '\\encuesta' || safePath === '/encuesta/' || safePath === '\\encuesta\\') {
+    safePath = '/encuesta.html';
   }
   const filePath = path.join(PUBLIC_DIR, safePath);
 

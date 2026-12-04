@@ -28,6 +28,7 @@ const SECTION_TITLES = {
   dashboard: ['Resumen General del Foro', 'Estadísticas en tiempo real, registros recientes y estado de la plataforma'],
   registros: ['Padrón de Registros de Asistentes y Ponentes', 'Consulta, filtra, agrega, edita o exporta los registros de participantes'],
   constancias: ['Centro de Emisión y Diseño de Constancias', 'Configura firmantes, aprueba constancias y genera documentos oficiales en HD/PDF'],
+  encuesta: ['Encuesta Final del Foro, Gráficas y Editor', 'Visualiza estadísticas con gráficas interactivas, descarga Excel (.xlsx) y edita las preguntas'],
   envivos: ['Transmisiones En Vivo y Videoteca', 'Administra los enlaces de transmisiones en vivo (YouTube/Facebook/Meet) y videos'],
   ponencias: ['Ponencias Magistrales y Paneles de Expertas', 'Publica y edita conferencias, paneles, ponentes, imágenes y materiales'],
   programa: ['Programa General del Evento', 'Administra los bloques de Recepción, Primer Turno y Segundo Turno'],
@@ -142,6 +143,7 @@ function updateSidebarBadges() {
   setText('badgeRegistros', (appData.registros || []).length);
   const aprobadas = (appData.registros || []).filter(r => r.constanciaAprobada).length;
   setText('badgeConstancias', `${aprobadas}/${(appData.registros || []).length}`);
+  setText('badgeEncuesta', (appData.encuestaRespuestas || []).length);
   setText('badgeVideos', (appData.videos || []).length);
   setText('badgePonencias', (appData.ponencias || []).length);
   setText('badgePrograma', (appData.programa || []).length);
@@ -187,6 +189,9 @@ function renderCurrentSection() {
       break;
     case 'constancias':
       renderConstanciasSection(container);
+      break;
+    case 'encuesta':
+      renderEncuestaSection(container);
       break;
     case 'envivos':
       renderEnVivosSection(container);
@@ -271,6 +276,15 @@ function renderDashboardSection(container) {
           <span>Imágenes publicadas</span>
         </div>
         <div class="kpi-icon" style="background:rgba(6,182,212,0.2);">🖼️</div>
+      </div>
+
+      <div class="kpi-card" onclick="switchSection('encuesta')">
+        <div class="kpi-info">
+          <small>Encuesta Final</small>
+          <strong>${(appData.encuestaRespuestas || []).length}</strong>
+          <span>${(appData.encuestaConfig && appData.encuestaConfig.activa === false) ? '🔴 Encuesta cerrada' : '🟢 Recibiendo respuestas'}</span>
+        </div>
+        <div class="kpi-icon" style="background:rgba(219,39,119,0.22);">📋</div>
       </div>
     </div>
 
@@ -2022,7 +2036,9 @@ async function importBackupJSON(input) {
       ponencias: parsed.ponencias || appData.ponencias,
       videos: parsed.videos || appData.videos,
       galeria: parsed.galeria || appData.galeria,
-      registros: parsed.registros || appData.registros
+      registros: parsed.registros || appData.registros,
+      encuestaConfig: parsed.encuestaConfig || appData.encuestaConfig,
+      encuestaRespuestas: parsed.encuestaRespuestas || appData.encuestaRespuestas
     }, 'Base de datos restaurada exitosamente desde el respaldo JSON');
   } catch (err) {
     showToast('Error al leer el archivo JSON de respaldo');
