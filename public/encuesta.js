@@ -101,6 +101,9 @@ function renderQuestionBlock(item) {
 
   if (item.type === 'SHORT') {
     const inputType = /edad/i.test(item.label || '') ? 'number' : /correo/i.test(item.label || '') ? 'email' : 'text';
+    const placeholder = /nombre/i.test(item.label || '')
+      ? 'Ej. María Guadalupe Hernández López'
+      : 'Escribe tu respuesta...';
     return `
       <div class="q-block" id="qblock-${escapeHtml(item.id)}">
         <label class="q-title" for="input-${escapeHtml(item.id)}">${escapeHtml(item.question)}${reqMark}</label>
@@ -108,7 +111,7 @@ function renderQuestionBlock(item) {
           type="${inputType}"
           id="input-${escapeHtml(item.id)}"
           class="form-control"
-          placeholder="Escribe tu respuesta..."
+          placeholder="${placeholder}"
           value="${escapeHtml(typeof currentVal === 'string' ? currentVal : '')}"
           oninput="setTextAnswer('${escapeHtml(item.id)}', this.value)"
         />

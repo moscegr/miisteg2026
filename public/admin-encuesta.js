@@ -385,6 +385,7 @@ function renderEncuestaRespuestasTab(container, encCfg, respuestas) {
             <thead>
               <tr>
                 <th>Folio</th>
+                <th>Nombre y Asistencia</th>
                 <th>Fecha Envío</th>
                 <th>Consentimiento</th>
                 <th>Nivel / Municipio</th>
@@ -396,9 +397,20 @@ function renderEncuestaRespuestasTab(container, encCfg, respuestas) {
               ${filtered.map(r => {
                 const a = r.respuestas || {};
                 const fecha = r.fechaEnvio ? new Date(r.fechaEnvio).toLocaleString('es-MX') : '';
+                const nombreAsist = a['q-asistencia-nombre'] || a['q-nombre'] || '—';
+                const asistConf = a['q-asistencia-confirmacion'] || '';
+                const asistShort = /virtual/i.test(asistConf)
+                  ? 'Virtual'
+                  : /presencial/i.test(asistConf)
+                    ? 'Presencial'
+                    : (asistConf || 'Sin confirmar');
                 return `
                   <tr>
                     <td><strong style="color:var(--gold-400);">${escapeHtml(r.folio || r.id)}</strong></td>
+                    <td>
+                      <strong>${escapeHtml(nombreAsist)}</strong><br/>
+                      <span class="chip ${/virtual/i.test(asistConf) ? '' : 'teal'}" style="margin-top:0.2rem;">✓ ${escapeHtml(asistShort)}</span>
+                    </td>
                     <td><small>${escapeHtml(fecha)}</small></td>
                     <td><span class="chip teal">${escapeHtml(a['q-consentimiento'] || '—')}</span></td>
                     <td>

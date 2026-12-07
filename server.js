@@ -4,7 +4,7 @@ const path = require('path');
 const url = require('url');
 const { MongoClient, Binary } = require('mongodb');
 const ExcelJS = require('exceljs');
-const { DEFAULT_ENCUESTA_CONFIG } = require('./data/encuesta-seed');
+const { DEFAULT_ENCUESTA_CONFIG, ASISTENCIA_SECTION } = require('./data/encuesta-seed');
 
 const PORT = Number(process.env.PORT) || 3000;
 const MONGODB_URI =
@@ -31,13 +31,36 @@ function cloneDefaultEncuesta() {
   return JSON.parse(JSON.stringify(DEFAULT_ENCUESTA_CONFIG));
 }
 
+function ensureAsistenciaSection(encCfg) {
+  if (!encCfg || !Array.isArray(encCfg.secciones)) {
+    return { config: cloneDefaultEncuesta(), changed: true };
+  }
+  if (encCfg.asistenciaMigrated) {
+    return { config: encCfg, changed: false };
+  }
+  const hasAsistencia = encCfg.secciones.some(
+    s => s.id === 'sec-asistencia' || (s.items || []).some(it => it.id === 'q-asistencia-nombre')
+  );
+  const next = JSON.parse(JSON.stringify(encCfg));
+  if (!hasAsistencia) {
+    next.secciones.unshift(JSON.parse(JSON.stringify(ASISTENCIA_SECTION)));
+  }
+  if (typeof next.titulo === 'string' && next.titulo.startsWith('Instrumento diagnóstico y de evaluación')) {
+    next.titulo = DEFAULT_ENCUESTA_CONFIG.titulo;
+  }
+  if (typeof next.descripcion === 'string' && next.descripcion.includes('No se recopilan datos personales')) {
+    next.descripcion = DEFAULT_ENCUESTA_CONFIG.descripcion;
+  }
+  next.asistenciaMigrated = true;
+  return { config: next, changed: true };
+}
+
 function readSeedJSON() {
   try {
     const raw = fs.readFileSync(DB_PATH, 'utf8');
     const parsed = JSON.parse(raw);
-    if (!parsed.encuestaConfig || !Array.isArray(parsed.encuestaConfig.secciones)) {
-      parsed.encuestaConfig = cloneDefaultEncuesta();
-    }
+    const { config: encCfg } = ensureAsistenciaSection(parsed.encuestaConfig);
+    parsed.encuestaConfig = encCfg;
     if (!Array.isArray(parsed.encuestaRespuestas)) {
       parsed.encuestaRespuestas = [];
     }
@@ -110,6 +133,12 @@ async function initMongo() {
       if (!existingState.encuestaConfig || !Array.isArray(existingState.encuestaConfig.secciones)) {
         updates.encuestaConfig = seed.encuestaConfig || cloneDefaultEncuesta();
         console.log('[MongoDB] Encuesta final MIISTEG inicializada en portal_state.');
+      } else {
+        const migrated = ensureAsistenciaSection(existingState.encuestaConfig);
+        if (migrated.changed) {
+          updates.encuestaConfig = migrated.config;
+          console.log('[MongoDB] Sección inicial de Registro de Asistencia y Nombre agregada a la encuesta.');
+        }
       }
       if (Object.keys(updates).length > 0) {
         await stateCol.updateOne({ _id: 'main' }, { $set: updates });

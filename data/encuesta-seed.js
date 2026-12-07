@@ -1,14 +1,44 @@
 // Estructura oficial del Instrumento Diagnóstico y de Evaluación Final MIISTEG 2026
-// Basada íntegramente en MIISTEG_GoogleForms_Creador.gs
+// Basada íntegramente en MIISTEG_GoogleForms_Creador.gs + Pase de Lista inicial
+
+const ASISTENCIA_SECTION = {
+  id: 'sec-asistencia',
+  title: 'REGISTRO DE ASISTENCIA. Pase de lista oficial',
+  items: [
+    {
+      id: 'q-asistencia-nombre',
+      label: 'Nombre completo (Asistencia)',
+      type: 'SHORT',
+      question: 'Nombre completo (escribe tu nombre y apellidos tal como aparecerán en el pase de lista / constancia)',
+      options: [],
+      required: true,
+      logic: ''
+    },
+    {
+      id: 'q-asistencia-confirmacion',
+      label: 'Registro de asistencia',
+      type: 'MULTIPLE',
+      question: 'Confirma tu asistencia al 1.er Foro Estatal de Mujeres en la Ciencia y Tecnología – MIISTEG 2026:',
+      options: [
+        'Sí, confirmo mi asistencia presencial (Auditorio)',
+        'Sí, confirmo mi asistencia virtual (Transmisión en vivo)'
+      ],
+      required: true,
+      logic: ''
+    }
+  ]
+};
 
 const DEFAULT_ENCUESTA_CONFIG = {
   activa: true,
-  titulo: 'Instrumento diagnóstico y de evaluación del 1.er Foro Estatal de Mujeres en la Ciencia y Tecnología – MIISTEG',
+  asistenciaMigrated: true,
+  titulo: 'Registro de asistencia y encuesta final del 1.er Foro Estatal de Mujeres en la Ciencia y Tecnología – MIISTEG',
   descripcion:
-    'Encuesta voluntaria posterior al foro (aprox. 8–12 minutos). Su propósito es evaluar la experiencia, identificar intereses, necesidades de formación, barreras de acceso y oportunidades de participación para orientar futuras acciones de MIISTEG. No se recopilan datos personales salvo que la participante solicite seguimiento voluntario.',
+    'Registra tu nombre para el pase de lista oficial y responde la encuesta de evaluación del foro (aprox. 5–10 minutos). El nombre y confirmación de asistencia se utilizan para control de participación y constancias; tus respuestas de evaluación se analizan de forma estadística y confidencial.',
   mensajeConfirmacion:
-    '¡Gracias por participar! Tus respuestas contribuirán a orientar las futuras acciones de formación, mentoría, investigación, innovación e inclusión de MIISTEG.',
+    '¡Gracias por registrar tu asistencia y participar! Tus respuestas contribuirán a orientar las futuras acciones de formación, mentoría, investigación, innovación e inclusión de MIISTEG.',
   secciones: [
+    ASISTENCIA_SECTION,
     {
       id: 'sec-0',
       title: 'SECCIÓN 0. Presentación y consentimiento informado',
@@ -592,4 +622,4 @@ const DEFAULT_ENCUESTA_CONFIG = {
   ]
 };
 
-module.exports = { DEFAULT_ENCUESTA_CONFIG };
+module.exports = { DEFAULT_ENCUESTA_CONFIG, ASISTENCIA_SECTION };
