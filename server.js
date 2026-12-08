@@ -241,13 +241,17 @@ async function updatePortalData(partialUpdate) {
 }
 
 async function createRegistro(body) {
+  const current = await getFullData();
+  if (current.config && current.config.registroActivo === false) {
+    throw new Error('El registro al foro se encuentra cerrado oficialmente.');
+  }
+
   const nombre = (body.nombre || '').trim();
   const email = (body.email || '').trim().toLowerCase();
   if (!nombre || !email) {
     throw new Error('El nombre completo y correo electrónico son obligatorios.');
   }
 
-  const current = await getFullData();
   const nextNum = (current.registros ? current.registros.length : 0) + 1;
   const folio = `MIISTEG-2026-${String(nextNum).padStart(4, '0')}`;
 
@@ -637,7 +641,7 @@ const server = http.createServer(async (req, res) => {
       if (!filename || !dataUrl) {
         return sendJSON(res, 400, { ok: false, error: 'Falta archivo o nombre.' });
       }
-      const matches = dataUrl.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
+      const matches = dataUrl.match(/^data:([A-Za-z0-9.+-]+\/[A-Za-z0-9.+-]+);base64,(.+)$/);
       if (!matches || matches.length !== 3) {
         return sendJSON(res, 400, { ok: false, error: 'Formato base64 inválido.' });
       }

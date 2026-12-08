@@ -374,6 +374,19 @@
           Capture su nombre completo con grados o títulos exactamente como desea que aparezca en su constancia oficial.
         </p>
 
+        <!-- Aviso cuando el registro está apagado desde /admin -->
+        <div id="registroCerradoBox" style="display:none; padding:2rem 1.5rem; border-radius:16px; background:rgba(239, 68, 68, 0.12); border:1px solid rgba(239, 68, 68, 0.42); text-align:center;">
+          <span class="tag-chip" style="background:rgba(239,68,68,0.22); border-color:rgba(239,68,68,0.5); color:#fecaca; margin-bottom:0.75rem;">REGISTRO CERRADO</span>
+          <h4 style="font-size:1.25rem; font-weight:800; margin-bottom:0.5rem;">El registro al foro ha finalizado</h4>
+          <p style="font-size:0.9rem; color:var(--text-muted); max-width:460px; margin:0 auto 1.25rem;">
+            Agradecemos tu interés en el 1.er Foro Estatal MIISTEG 2026. Si ya te registraste previamente, puedes consultar tu estatus o descargar tu constancia oficial.
+          </p>
+          <div style="display:flex; justify-content:center; gap:0.75rem; flex-wrap:wrap;">
+            <a href="#constancias" class="btn btn-teal btn-sm">Ir a Constancias</a>
+            <a href="/encuesta" class="btn btn-outline btn-sm">Asistencia y Encuesta</a>
+          </div>
+        </div>
+
         <form id="registroForm" onsubmit="submitRegistro(event)">
           <div class="form-grid">
             <div class="form-group full">

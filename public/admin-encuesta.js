@@ -56,8 +56,8 @@ function renderEncuestaSection(container) {
           <a href="/encuesta" target="_blank" class="btn btn-primary btn-sm">
             🌐 Abrir Formulario
           </a>
-          <button type="button" class="btn btn-outline btn-sm" onclick="toggleEncuestaActiva()">
-            ${encCfg.activa !== false ? '🟢 Encuesta Abierta' : '🔴 Encuesta Cerrada'}
+          <button type="button" class="btn btn-sm ${encCfg.activa !== false ? 'btn-danger' : 'btn-teal'}" onclick="toggleEncuestaActiva()">
+            ${encCfg.activa !== false ? '⏻ Apagar Asistencia y Encuesta' : '▶ Encender Asistencia y Encuesta'}
           </button>
         </div>
       </div>
@@ -106,7 +106,10 @@ function copiarLinkEncuesta() {
 
 async function toggleEncuestaActiva() {
   const encCfg = { ...(appData.encuestaConfig || {}), activa: appData.encuestaConfig?.activa === false };
-  await saveEncuestaConfig(encCfg, encCfg.activa ? 'Encuesta abierta al público' : 'Encuesta cerrada temporalmente');
+  await saveEncuestaConfig(
+    encCfg,
+    encCfg.activa ? '🟢 Asistencia y Encuesta ENCENDIDA (abierta al público)' : '🔴 Asistencia y Encuesta APAGADA (cerrada al público)'
+  );
 }
 
 async function saveEncuestaConfig(newCfg, msg = 'Cambios de la encuesta guardados en MongoDB') {

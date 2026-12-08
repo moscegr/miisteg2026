@@ -17,6 +17,35 @@ let currentCertRegistro = null;
 let isAdminAuthenticated = false;
 let certLogoImage = null;
 let certTopLeftLogo = null;
+const certCustomImgCache = {};
+
+function getCertCustomImage(url, onLoadRedraw) {
+  if (!url) return null;
+  const cached = certCustomImgCache[url];
+  if (cached) {
+    return cached.loaded ? cached.img : null;
+  }
+  const entry = { img: new Image(), loaded: false };
+  entry.img.crossOrigin = 'anonymous';
+  entry.img.onload = () => {
+    entry.loaded = true;
+    if (onLoadRedraw) onLoadRedraw();
+  };
+  entry.img.src = url;
+  certCustomImgCache[url] = entry;
+  return null;
+}
+
+function drawCertImageContain(ctx, img, cx, cy, maxW, maxH, useMultiply) {
+  if (!img || !img.naturalWidth || !img.naturalHeight) return;
+  const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
+  const w = img.naturalWidth * scale;
+  const h = img.naturalHeight * scale;
+  ctx.save();
+  if (useMultiply) ctx.globalCompositeOperation = 'multiply';
+  ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+  ctx.restore();
+}
 
 // Inicialización al cargar la página
 document.addEventListener('DOMContentLoaded', async () => {
@@ -151,6 +180,22 @@ function renderConfig() {
         ? '🟢 CMS Conectado a MongoDB'
         : '🟡 CMS Persistente (Modo Local / Fallback)';
   }
+
+  // Encendido / apagado del formulario de registro público
+  const regForm = document.getElementById('registroForm');
+  const regCerrado = document.getElementById('registroCerradoBox');
+  const registroAbierto = c.registroActivo !== false;
+  if (regForm) regForm.style.display = registroAbierto ? 'block' : 'none';
+  if (regCerrado) regCerrado.style.display = registroAbierto ? 'none' : 'block';
+
+  // Precargar imágenes de firmas y sellos configuradas para la constancia
+  [c.certFirmasSellosImg, c.certFirma1Img, c.certFirma2Img, c.certSelloImg].forEach(u => {
+    if (u) {
+      getCertCustomImage(u, () => {
+        if (currentCertRegistro) dibujarConstanciaCanvas(currentCertRegistro);
+      });
+    }
+  });
 }
 
 // 2. Renderizar los 3 Ejes Temáticos con Imágenes Contextuales e Iconos SVG
@@ -437,6 +482,12 @@ function startCountdown() {
 // 7. Registro en Línea
 async function submitRegistro(event) {
   event.preventDefault();
+  if (appData.config && appData.config.registroActivo === false) {
+    showToast('El registro al foro se encuentra cerrado oficialmente.');
+    renderConfig();
+    return;
+  }
+
   const payload = {
     nombre: document.getElementById('regNombre').value.trim(),
     email: document.getElementById('regEmail').value.trim(),
@@ -455,7 +506,10 @@ async function submitRegistro(event) {
       body: JSON.stringify(payload)
     });
     const data = await res.json();
-    if (!res.ok || !data.ok) throw new Error(data.error || 'Error al registrar');
+    if (!res.ok || !data.ok) {
+      showToast(data.error || 'No se pudo completar el registro.');
+      return;
+    }
 
     const reg = data.registro;
     appData.registros.push(reg);
@@ -690,50 +744,78 @@ function dibujarConstanciaCanvas(reg) {
   ctx.font = 'italic 700 18px "Plus Jakarta Sans", sans-serif';
   ctx.fillText('«¡Unidas por la ciencia, conectadas por la innovación y comprometidas con Guerrero!»', W / 2, 725);
 
-  // Firmas
-  const yFirma = 810;
-  ctx.strokeStyle = '#475569';
-  ctx.lineWidth = 1.8;
+  // Firmas y sellos
+  const yFirma = 815;
+  const useMultiply = cfg.certFirmasMultiply !== false;
+  const redrawThis = () => dibujarConstanciaCanvas(reg);
+  const fullBlockImg = cfg.certFirmasSellosImg ? getCertCustomImage(cfg.certFirmasSellosImg, redrawThis) : null;
+  const hideAutoLines = Boolean(cfg.certFirmasSellosImg) && cfg.certFirmasReemplazaTexto !== false;
 
-  // Firma 1
-  ctx.beginPath();
-  ctx.moveTo(190, yFirma);
-  ctx.lineTo(570, yFirma);
-  ctx.stroke();
-
-  ctx.fillStyle = '#1e1b4b';
-  ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(cfg.firmante1Nombre || 'Mtra. Yammel Anilú Martínez Saavedra', 380, yFirma + 26, 430);
-  ctx.fillStyle = '#334155';
-  ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(cfg.firmante1Cargo || 'Coordinadora General MIISTEG', 380, yFirma + 48, 430);
-
-  // Firma 2
-  ctx.beginPath();
-  ctx.moveTo(830, yFirma);
-  ctx.lineTo(1210, yFirma);
-  ctx.stroke();
-
-  ctx.fillStyle = '#1e1b4b';
-  ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(cfg.firmante2Nombre || 'Comité Científico y Organizador', 1020, yFirma + 26, 430);
-  ctx.fillStyle = '#334155';
-  ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(cfg.firmante2Cargo || '1.er Foro Estatal de Mujeres en la Ciencia y Tecnología', 1020, yFirma + 48, 430);
-
-  // Sello central con el Emblema Oficial
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(W / 2, yFirma - 5, 50, 0, Math.PI * 2);
-  ctx.fillStyle = '#ffffff';
-  ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#be185d';
-  ctx.stroke();
-  if (certLogoImage) {
-    ctx.drawImage(certLogoImage, W / 2 - 36, yFirma - 41, 72, 72);
+  if (fullBlockImg) {
+    const blockY = hideAutoLines ? 812 : 776;
+    const blockH = hideAutoLines ? 155 : 95;
+    drawCertImageContain(ctx, fullBlockImg, W / 2, blockY, 1140, blockH, useMultiply);
   }
-  ctx.restore();
+
+  if (!hideAutoLines) {
+    const firma1Img = cfg.certFirma1Img ? getCertCustomImage(cfg.certFirma1Img, redrawThis) : null;
+    const firma2Img = cfg.certFirma2Img ? getCertCustomImage(cfg.certFirma2Img, redrawThis) : null;
+    const selloImg = cfg.certSelloImg ? getCertCustomImage(cfg.certSelloImg, redrawThis) : null;
+
+    if (firma1Img) {
+      drawCertImageContain(ctx, firma1Img, 380, yFirma - 38, 300, 86, useMultiply);
+    }
+    if (firma2Img) {
+      drawCertImageContain(ctx, firma2Img, 1020, yFirma - 38, 300, 86, useMultiply);
+    }
+
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.8;
+
+    // Firma 1
+    ctx.beginPath();
+    ctx.moveTo(190, yFirma);
+    ctx.lineTo(570, yFirma);
+    ctx.stroke();
+
+    ctx.fillStyle = '#1e1b4b';
+    ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(cfg.firmante1Nombre || 'Mtra. Yammel Anilú Martínez Saavedra', 380, yFirma + 26, 430);
+    ctx.fillStyle = '#334155';
+    ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(cfg.firmante1Cargo || 'Coordinadora General MIISTEG', 380, yFirma + 48, 430);
+
+    // Firma 2
+    ctx.beginPath();
+    ctx.moveTo(830, yFirma);
+    ctx.lineTo(1210, yFirma);
+    ctx.stroke();
+
+    ctx.fillStyle = '#1e1b4b';
+    ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(cfg.firmante2Nombre || 'Comité Científico y Organizador', 1020, yFirma + 26, 430);
+    ctx.fillStyle = '#334155';
+    ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(cfg.firmante2Cargo || '1.er Foro Estatal de Mujeres en la Ciencia y Tecnología', 1020, yFirma + 48, 430);
+
+    // Sello central (imagen personalizada o emblema oficial por defecto)
+    if (selloImg) {
+      drawCertImageContain(ctx, selloImg, W / 2, yFirma - 8, 130, 130, useMultiply);
+    } else {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(W / 2, yFirma - 5, 50, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#be185d';
+      ctx.stroke();
+      if (certLogoImage) {
+        ctx.drawImage(certLogoImage, W / 2 - 36, yFirma - 41, 72, 72);
+      }
+      ctx.restore();
+    }
+  }
 
   // Cadena de verificación en la esquina inferior izquierda (dentro del marco, sin fondo)
   ctx.textAlign = 'left';

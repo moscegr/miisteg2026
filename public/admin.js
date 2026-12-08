@@ -17,6 +17,44 @@ let currentSection = 'dashboard';
 let selectedCertFolio = '';
 let certLogoImg = null;
 let certTopLeftLogoImg = null;
+const certAdminImgCache = {};
+
+function getCertAdminImage(url, onLoadRedraw) {
+  if (!url) return null;
+  const cached = certAdminImgCache[url];
+  if (cached) {
+    return cached.loaded ? cached.img : null;
+  }
+  const entry = { img: new Image(), loaded: false };
+  entry.img.crossOrigin = 'anonymous';
+  entry.img.onload = () => {
+    entry.loaded = true;
+    if (onLoadRedraw) onLoadRedraw();
+  };
+  entry.img.src = url;
+  certAdminImgCache[url] = entry;
+  return null;
+}
+
+function drawCertImageContain(ctx, img, cx, cy, maxW, maxH, useMultiply) {
+  if (!img || !img.naturalWidth || !img.naturalHeight) return;
+  const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
+  const w = img.naturalWidth * scale;
+  const h = img.naturalHeight * scale;
+  ctx.save();
+  if (useMultiply) ctx.globalCompositeOperation = 'multiply';
+  ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+  ctx.restore();
+}
+
+async function toggleRegistroActivo() {
+  const actual = appData.config?.registroActivo !== false;
+  const config = { ...(appData.config || {}), registroActivo: !actual };
+  await saveAdminData(
+    { config },
+    config.registroActivo ? '🟢 Registro al foro ENCENDIDO (abierto al público)' : '🔴 Registro al foro APAGADO (cerrado al público)'
+  );
+}
 
 // Filtros del módulo de registros
 let regSearchQuery = '';
@@ -280,11 +318,46 @@ function renderDashboardSection(container) {
 
       <div class="kpi-card" onclick="switchSection('encuesta')">
         <div class="kpi-info">
-          <small>Encuesta Final</small>
+          <small>Asistencia y Encuesta</small>
           <strong>${(appData.encuestaRespuestas || []).length}</strong>
-          <span>${(appData.encuestaConfig && appData.encuestaConfig.activa === false) ? '🔴 Encuesta cerrada' : '🟢 Recibiendo respuestas'}</span>
+          <span>${(appData.encuestaConfig && appData.encuestaConfig.activa === false) ? '🔴 Apagada / Cerrada' : '🟢 Encendida / Abierta'}</span>
         </div>
         <div class="kpi-icon" style="background:rgba(219,39,119,0.22);">📋</div>
+      </div>
+    </div>
+
+    <!-- Control rápido para encender/apagar formularios públicos -->
+    <div class="panel-card" style="margin-bottom:1.5rem; border-color:rgba(245,158,11,0.35);">
+      <div class="panel-header" style="margin-bottom:1rem;">
+        <div>
+          <h3>🎛️ Control de Formularios Públicos (Encender / Apagar)</h3>
+          <p>Activa o cierra el acceso público al registro de participantes y al pase de lista / encuesta con un solo clic</p>
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:1rem;">
+        <div style="padding:1rem 1.15rem; border-radius:14px; background:rgba(255,255,255,0.03); border:1px solid ${cfg.registroActivo !== false ? 'rgba(20,184,166,0.45)' : 'rgba(239,68,68,0.45)'}; display:flex; justify-content:space-between; align-items:center; gap:0.85rem; flex-wrap:wrap;">
+          <div>
+            <strong style="display:block; font-size:0.95rem;">Registro al Foro (/#registro)</strong>
+            <small style="color:${cfg.registroActivo !== false ? '#5eead4' : '#fca5a5'}; font-weight:700;">
+              ${cfg.registroActivo !== false ? '🟢 Encendido — Recibiendo inscripciones' : '🔴 Apagado — Formulario cerrado'}
+            </small>
+          </div>
+          <button type="button" class="btn btn-sm ${cfg.registroActivo !== false ? 'btn-danger' : 'btn-teal'}" onclick="toggleRegistroActivo()">
+            ${cfg.registroActivo !== false ? '⏻ Apagar Registro' : '▶ Encender Registro'}
+          </button>
+        </div>
+
+        <div style="padding:1rem 1.15rem; border-radius:14px; background:rgba(255,255,255,0.03); border:1px solid ${appData.encuestaConfig?.activa !== false ? 'rgba(20,184,166,0.45)' : 'rgba(239,68,68,0.45)'}; display:flex; justify-content:space-between; align-items:center; gap:0.85rem; flex-wrap:wrap;">
+          <div>
+            <strong style="display:block; font-size:0.95rem;">Asistencia y Encuesta (/encuesta)</strong>
+            <small style="color:${appData.encuestaConfig?.activa !== false ? '#5eead4' : '#fca5a5'}; font-weight:700;">
+              ${appData.encuestaConfig?.activa !== false ? '🟢 Encendida — Recibiendo asistencia y respuestas' : '🔴 Apagada — Formulario cerrado'}
+            </small>
+          </div>
+          <button type="button" class="btn btn-sm ${appData.encuestaConfig?.activa !== false ? 'btn-danger' : 'btn-teal'}" onclick="toggleEncuestaActiva()">
+            ${appData.encuestaConfig?.activa !== false ? '⏻ Apagar Asistencia y Encuesta' : '▶ Encender Asistencia y Encuesta'}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -431,6 +504,9 @@ function renderRegistrosSection(container) {
           <p>Administra asistentes, alumnas, maestras, ponentes magistrales, panelistas y comité organizador</p>
         </div>
         <div style="display:flex; gap:0.55rem; flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm ${appData.config?.registroActivo !== false ? 'btn-danger' : 'btn-teal'}" onclick="toggleRegistroActivo()">
+            ${appData.config?.registroActivo !== false ? '⏻ Apagar Registro al Foro' : '▶ Encender Registro al Foro'}
+          </button>
           <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalRegistro()">
             ➕ Registrar Participante
           </button>
@@ -808,6 +884,76 @@ function renderConstanciasSection(container) {
             <input type="text" id="certFirma2Cargo" class="form-control" value="${escapeHtml(cfg.firmante2Cargo || '1.er Foro Estatal de Mujeres en la Ciencia y Tecnología')}" required />
           </div>
 
+          <!-- Bloque para subir imágenes de firmas y sellos oficiales -->
+          <div class="form-group full" style="margin-top:0.5rem; padding:1rem; border-radius:14px; background:rgba(124,58,237,0.1); border:1px solid rgba(192,132,252,0.35);">
+            <h4 style="font-size:0.95rem; font-weight:800; color:#f5d0fe; margin-bottom:0.35rem;">🖼️ Imágenes de Firmas y Sellos Oficiales</h4>
+            <p style="font-size:0.78rem; color:var(--text-muted); margin-bottom:0.85rem;">
+              Puedes subir <strong>una sola imagen completa</strong> con todas las firmas y sellos juntos, o bien subir <strong>cada firma y el sello por separado</strong> (PNG transparente o JPG).
+            </p>
+
+            <!-- Imagen combinada de firmas y sellos -->
+            <div style="margin-bottom:0.9rem; padding:0.75rem; border-radius:10px; background:rgba(0,0,0,0.22); border:1px dashed rgba(56,189,248,0.45);">
+              <label style="font-weight:700; color:#7dd3fc; display:block; margin-bottom:0.4rem;">
+                Imagen Completa de Firmas y Sellos (bloque horizontal)
+              </label>
+              <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+                <input type="file" accept="image/*" class="form-control" style="flex:1; min-width:200px;" onchange="subirImagenConstancia('certFirmasSellosImg', this)" />
+                ${cfg.certFirmasSellosImg ? `<button type="button" class="btn btn-danger btn-sm" onclick="quitarImagenConstancia('certFirmasSellosImg')">🗑️ Quitar</button>` : ''}
+              </div>
+              ${cfg.certFirmasSellosImg ? `
+                <div style="margin-top:0.6rem; background:#ffffff; border-radius:8px; padding:0.5rem; text-align:center;">
+                  <img src="${escapeHtml(cfg.certFirmasSellosImg)}" alt="Firmas y Sellos" style="max-height:90px; max-width:100%; object-fit:contain;" />
+                </div>
+              ` : ''}
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:0.65rem; margin-bottom:0.85rem;">
+              <div style="padding:0.65rem; border-radius:10px; background:rgba(0,0,0,0.2); border:1px solid rgba(255,255,255,0.1);">
+                <label style="font-size:0.76rem; font-weight:700; display:block; margin-bottom:0.35rem;">Firma 1 (Izquierda)</label>
+                <input type="file" accept="image/*" class="form-control" style="font-size:0.75rem; padding:0.35rem;" onchange="subirImagenConstancia('certFirma1Img', this)" />
+                ${cfg.certFirma1Img ? `
+                  <div style="margin-top:0.45rem; background:#fff; border-radius:6px; padding:0.25rem; text-align:center;">
+                    <img src="${escapeHtml(cfg.certFirma1Img)}" alt="Firma 1" style="max-height:46px; max-width:100%; object-fit:contain;" />
+                  </div>
+                  <button type="button" class="btn btn-danger btn-sm" style="margin-top:0.35rem; width:100%; font-size:0.72rem;" onclick="quitarImagenConstancia('certFirma1Img')">Quitar</button>
+                ` : ''}
+              </div>
+
+              <div style="padding:0.65rem; border-radius:10px; background:rgba(0,0,0,0.2); border:1px solid rgba(255,255,255,0.1);">
+                <label style="font-size:0.76rem; font-weight:700; display:block; margin-bottom:0.35rem;">Firma 2 (Derecha)</label>
+                <input type="file" accept="image/*" class="form-control" style="font-size:0.75rem; padding:0.35rem;" onchange="subirImagenConstancia('certFirma2Img', this)" />
+                ${cfg.certFirma2Img ? `
+                  <div style="margin-top:0.45rem; background:#fff; border-radius:6px; padding:0.25rem; text-align:center;">
+                    <img src="${escapeHtml(cfg.certFirma2Img)}" alt="Firma 2" style="max-height:46px; max-width:100%; object-fit:contain;" />
+                  </div>
+                  <button type="button" class="btn btn-danger btn-sm" style="margin-top:0.35rem; width:100%; font-size:0.72rem;" onclick="quitarImagenConstancia('certFirma2Img')">Quitar</button>
+                ` : ''}
+              </div>
+
+              <div style="padding:0.65rem; border-radius:10px; background:rgba(0,0,0,0.2); border:1px solid rgba(255,255,255,0.1);">
+                <label style="font-size:0.76rem; font-weight:700; display:block; margin-bottom:0.35rem;">Sello Oficial (Centro)</label>
+                <input type="file" accept="image/*" class="form-control" style="font-size:0.75rem; padding:0.35rem;" onchange="subirImagenConstancia('certSelloImg', this)" />
+                ${cfg.certSelloImg ? `
+                  <div style="margin-top:0.45rem; background:#fff; border-radius:6px; padding:0.25rem; text-align:center;">
+                    <img src="${escapeHtml(cfg.certSelloImg)}" alt="Sello Oficial" style="max-height:46px; max-width:100%; object-fit:contain;" />
+                  </div>
+                  <button type="button" class="btn btn-danger btn-sm" style="margin-top:0.35rem; width:100%; font-size:0.72rem;" onclick="quitarImagenConstancia('certSelloImg')">Quitar</button>
+                ` : ''}
+              </div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:0.45rem;">
+              <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.8rem; cursor:pointer;">
+                <input type="checkbox" id="certFirmasMultiplyCheck" ${cfg.certFirmasMultiply !== false ? 'checked' : ''} />
+                <span>Quitar fondo blanco automáticamente (ideal para firmas o sellos escaneados en JPG)</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.8rem; cursor:pointer;">
+                <input type="checkbox" id="certFirmasReemplazaCheck" ${cfg.certFirmasReemplazaTexto !== false ? 'checked' : ''} />
+                <span>Al usar la Imagen Completa, ocultar líneas y textos automáticos (si la imagen ya incluye nombres y cargos)</span>
+              </label>
+            </div>
+          </div>
+
           <div class="form-group full">
             <button type="submit" class="btn btn-primary btn-block">
               💾 Guardar Diseño de Constancia y Actualizar Vista Previa
@@ -821,6 +967,29 @@ function renderConstanciasSection(container) {
   renderCertStudioCanvas();
 }
 
+async function subirImagenConstancia(field, input) {
+  if (!input.files || !input.files[0]) return;
+  showToast('Subiendo imagen de firmas/sellos...');
+  try {
+    const url = await uploadFileToServer(input.files[0]);
+    const config = {
+      ...appData.config,
+      [field]: url
+    };
+    await saveAdminData({ config }, 'Imagen de firmas/sellos guardada y aplicada a la constancia');
+  } catch (err) {
+    showToast('Error al subir imagen: ' + err.message);
+  }
+}
+
+async function quitarImagenConstancia(field) {
+  const config = {
+    ...appData.config,
+    [field]: ''
+  };
+  await saveAdminData({ config }, 'Imagen eliminada de la constancia');
+}
+
 async function guardarConfigConstancias(e) {
   e.preventDefault();
   const config = {
@@ -830,9 +999,11 @@ async function guardarConfigConstancias(e) {
     firmante1Nombre: document.getElementById('certFirma1Nombre').value.trim(),
     firmante1Cargo: document.getElementById('certFirma1Cargo').value.trim(),
     firmante2Nombre: document.getElementById('certFirma2Nombre').value.trim(),
-    firmante2Cargo: document.getElementById('certFirma2Cargo').value.trim()
+    firmante2Cargo: document.getElementById('certFirma2Cargo').value.trim(),
+    certFirmasMultiply: document.getElementById('certFirmasMultiplyCheck').checked,
+    certFirmasReemplazaTexto: document.getElementById('certFirmasReemplazaCheck').checked
   };
-  await saveAdminData({ config }, 'Diseño y firmantes de constancias actualizados');
+  await saveAdminData({ config }, 'Diseño, firmantes e imágenes de constancias actualizados');
 }
 
 function renderCertStudioCanvas() {
@@ -942,46 +1113,73 @@ function renderCertStudioCanvas() {
   ctx.font = 'italic 700 18px "Plus Jakarta Sans", sans-serif';
   ctx.fillText('«¡Unidas por la ciencia, conectadas por la innovación y comprometidas con Guerrero!»', W / 2, 725);
 
-  const yFirma = 810;
-  ctx.strokeStyle = '#475569';
-  ctx.lineWidth = 1.8;
+  const yFirma = 815;
+  const useMultiply = cfg.certFirmasMultiply !== false;
+  const fullBlockImg = cfg.certFirmasSellosImg ? getCertAdminImage(cfg.certFirmasSellosImg, renderCertStudioCanvas) : null;
+  const hideAutoLines = Boolean(cfg.certFirmasSellosImg) && cfg.certFirmasReemplazaTexto !== false;
 
-  ctx.beginPath();
-  ctx.moveTo(190, yFirma);
-  ctx.lineTo(570, yFirma);
-  ctx.stroke();
-
-  ctx.fillStyle = '#1e1b4b';
-  ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(cfg.firmante1Nombre || 'Mtra. Yammel Anilú Martínez Saavedra', 380, yFirma + 26, 430);
-  ctx.fillStyle = '#334155';
-  ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(cfg.firmante1Cargo || 'Coordinadora General MIISTEG', 380, yFirma + 48, 430);
-
-  ctx.beginPath();
-  ctx.moveTo(830, yFirma);
-  ctx.lineTo(1210, yFirma);
-  ctx.stroke();
-
-  ctx.fillStyle = '#1e1b4b';
-  ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(cfg.firmante2Nombre || 'Comité Científico y Organizador', 1020, yFirma + 26, 430);
-  ctx.fillStyle = '#334155';
-  ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(cfg.firmante2Cargo || '1.er Foro Estatal de Mujeres en la Ciencia y Tecnología', 1020, yFirma + 48, 430);
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(W / 2, yFirma - 5, 50, 0, Math.PI * 2);
-  ctx.fillStyle = '#ffffff';
-  ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#be185d';
-  ctx.stroke();
-  if (certLogoImg) {
-    ctx.drawImage(certLogoImg, W / 2 - 36, yFirma - 41, 72, 72);
+  if (fullBlockImg) {
+    const blockY = hideAutoLines ? 812 : 776;
+    const blockH = hideAutoLines ? 155 : 95;
+    drawCertImageContain(ctx, fullBlockImg, W / 2, blockY, 1140, blockH, useMultiply);
   }
-  ctx.restore();
+
+  if (!hideAutoLines) {
+    const firma1Img = cfg.certFirma1Img ? getCertAdminImage(cfg.certFirma1Img, renderCertStudioCanvas) : null;
+    const firma2Img = cfg.certFirma2Img ? getCertAdminImage(cfg.certFirma2Img, renderCertStudioCanvas) : null;
+    const selloImg = cfg.certSelloImg ? getCertAdminImage(cfg.certSelloImg, renderCertStudioCanvas) : null;
+
+    if (firma1Img) {
+      drawCertImageContain(ctx, firma1Img, 380, yFirma - 38, 300, 86, useMultiply);
+    }
+    if (firma2Img) {
+      drawCertImageContain(ctx, firma2Img, 1020, yFirma - 38, 300, 86, useMultiply);
+    }
+
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.8;
+
+    ctx.beginPath();
+    ctx.moveTo(190, yFirma);
+    ctx.lineTo(570, yFirma);
+    ctx.stroke();
+
+    ctx.fillStyle = '#1e1b4b';
+    ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(cfg.firmante1Nombre || 'Mtra. Yammel Anilú Martínez Saavedra', 380, yFirma + 26, 430);
+    ctx.fillStyle = '#334155';
+    ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(cfg.firmante1Cargo || 'Coordinadora General MIISTEG', 380, yFirma + 48, 430);
+
+    ctx.beginPath();
+    ctx.moveTo(830, yFirma);
+    ctx.lineTo(1210, yFirma);
+    ctx.stroke();
+
+    ctx.fillStyle = '#1e1b4b';
+    ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(cfg.firmante2Nombre || 'Comité Científico y Organizador', 1020, yFirma + 26, 430);
+    ctx.fillStyle = '#334155';
+    ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(cfg.firmante2Cargo || '1.er Foro Estatal de Mujeres en la Ciencia y Tecnología', 1020, yFirma + 48, 430);
+
+    if (selloImg) {
+      drawCertImageContain(ctx, selloImg, W / 2, yFirma - 8, 130, 130, useMultiply);
+    } else {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(W / 2, yFirma - 5, 50, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#be185d';
+      ctx.stroke();
+      if (certLogoImg) {
+        ctx.drawImage(certLogoImg, W / 2 - 36, yFirma - 41, 72, 72);
+      }
+      ctx.restore();
+    }
+  }
 
   // Cadena de verificación en la esquina inferior izquierda (dentro del marco, sin fondo)
   ctx.textAlign = 'left';
