@@ -31,6 +31,9 @@ function getCertCustomImage(url, onLoadRedraw) {
     entry.loaded = true;
     if (onLoadRedraw) onLoadRedraw();
   };
+  entry.img.onerror = () => {
+    delete certCustomImgCache[url];
+  };
   entry.img.src = url;
   certCustomImgCache[url] = entry;
   return null;

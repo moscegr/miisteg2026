@@ -31,6 +31,9 @@ function getCertAdminImage(url, onLoadRedraw) {
     entry.loaded = true;
     if (onLoadRedraw) onLoadRedraw();
   };
+  entry.img.onerror = () => {
+    delete certAdminImgCache[url];
+  };
   entry.img.src = url;
   certAdminImgCache[url] = entry;
   return null;
@@ -944,11 +947,11 @@ function renderConstanciasSection(container) {
 
             <div style="display:flex; flex-direction:column; gap:0.45rem;">
               <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.8rem; cursor:pointer;">
-                <input type="checkbox" id="certFirmasMultiplyCheck" ${cfg.certFirmasMultiply !== false ? 'checked' : ''} />
+                <input type="checkbox" id="certFirmasMultiplyCheck" ${cfg.certFirmasMultiply !== false ? 'checked' : ''} onchange="previewCertOptionsLive()" />
                 <span>Quitar fondo blanco automáticamente (ideal para firmas o sellos escaneados en JPG)</span>
               </label>
               <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.8rem; cursor:pointer;">
-                <input type="checkbox" id="certFirmasReemplazaCheck" ${cfg.certFirmasReemplazaTexto !== false ? 'checked' : ''} />
+                <input type="checkbox" id="certFirmasReemplazaCheck" ${cfg.certFirmasReemplazaTexto !== false ? 'checked' : ''} onchange="previewCertOptionsLive()" />
                 <span>Al usar la Imagen Completa, ocultar líneas y textos automáticos (si la imagen ya incluye nombres y cargos)</span>
               </label>
             </div>
@@ -967,16 +970,46 @@ function renderConstanciasSection(container) {
   renderCertStudioCanvas();
 }
 
+function collectCurrentCertFormConfig() {
+  const base = { ...(appData.config || {}) };
+  const libEl = document.getElementById('certLiberadasCheck');
+  const txtEl = document.getElementById('certTextoOficial');
+  const f1nEl = document.getElementById('certFirma1Nombre');
+  const f1cEl = document.getElementById('certFirma1Cargo');
+  const f2nEl = document.getElementById('certFirma2Nombre');
+  const f2cEl = document.getElementById('certFirma2Cargo');
+  const mulEl = document.getElementById('certFirmasMultiplyCheck');
+  const repEl = document.getElementById('certFirmasReemplazaCheck');
+  if (libEl) base.constanciasLiberadas = libEl.checked;
+  if (txtEl) base.textoConstancia = txtEl.value.trim();
+  if (f1nEl) base.firmante1Nombre = f1nEl.value.trim();
+  if (f1cEl) base.firmante1Cargo = f1cEl.value.trim();
+  if (f2nEl) base.firmante2Nombre = f2nEl.value.trim();
+  if (f2cEl) base.firmante2Cargo = f2cEl.value.trim();
+  if (mulEl) base.certFirmasMultiply = mulEl.checked;
+  if (repEl) base.certFirmasReemplazaTexto = repEl.checked;
+  return base;
+}
+
+function previewCertOptionsLive() {
+  appData.config = collectCurrentCertFormConfig();
+  renderCertStudioCanvas();
+}
+
 async function subirImagenConstancia(field, input) {
-  if (!input.files || !input.files[0]) return;
+  if (!input || !input.files || !input.files[0]) return;
   showToast('Subiendo imagen de firmas/sellos...');
   try {
-    const url = await uploadFileToServer(input.files[0]);
+    const url = await uploadFileHelper(input);
+    if (!url) throw new Error('No se recibió URL de la imagen.');
+    delete certAdminImgCache[url];
     const config = {
-      ...appData.config,
+      ...collectCurrentCertFormConfig(),
       [field]: url
     };
     await saveAdminData({ config }, 'Imagen de firmas/sellos guardada y aplicada a la constancia');
+    getCertAdminImage(url, renderCertStudioCanvas);
+    renderCertStudioCanvas();
   } catch (err) {
     showToast('Error al subir imagen: ' + err.message);
   }
@@ -984,26 +1017,18 @@ async function subirImagenConstancia(field, input) {
 
 async function quitarImagenConstancia(field) {
   const config = {
-    ...appData.config,
+    ...collectCurrentCertFormConfig(),
     [field]: ''
   };
   await saveAdminData({ config }, 'Imagen eliminada de la constancia');
+  renderCertStudioCanvas();
 }
 
 async function guardarConfigConstancias(e) {
   e.preventDefault();
-  const config = {
-    ...appData.config,
-    constanciasLiberadas: document.getElementById('certLiberadasCheck').checked,
-    textoConstancia: document.getElementById('certTextoOficial').value.trim(),
-    firmante1Nombre: document.getElementById('certFirma1Nombre').value.trim(),
-    firmante1Cargo: document.getElementById('certFirma1Cargo').value.trim(),
-    firmante2Nombre: document.getElementById('certFirma2Nombre').value.trim(),
-    firmante2Cargo: document.getElementById('certFirma2Cargo').value.trim(),
-    certFirmasMultiply: document.getElementById('certFirmasMultiplyCheck').checked,
-    certFirmasReemplazaTexto: document.getElementById('certFirmasReemplazaCheck').checked
-  };
+  const config = collectCurrentCertFormConfig();
   await saveAdminData({ config }, 'Diseño, firmantes e imágenes de constancias actualizados');
+  renderCertStudioCanvas();
 }
 
 function renderCertStudioCanvas() {
