@@ -1138,15 +1138,15 @@ function renderCertStudioCanvas() {
   ctx.font = 'italic 700 18px "Plus Jakarta Sans", sans-serif';
   ctx.fillText('«¡Unidas por la ciencia, conectadas por la innovación y comprometidas con Guerrero!»', W / 2, 725);
 
-  const yFirma = 815;
+  const yFirma = 830;
   const useMultiply = cfg.certFirmasMultiply !== false;
   const fullBlockImg = cfg.certFirmasSellosImg ? getCertAdminImage(cfg.certFirmasSellosImg, renderCertStudioCanvas) : null;
   const hideAutoLines = Boolean(cfg.certFirmasSellosImg) && cfg.certFirmasReemplazaTexto !== false;
 
   if (fullBlockImg) {
-    const blockY = hideAutoLines ? 812 : 776;
-    const blockH = hideAutoLines ? 155 : 95;
-    drawCertImageContain(ctx, fullBlockImg, W / 2, blockY, 1140, blockH, useMultiply);
+    const blockY = hideAutoLines ? 818 : 778;
+    const blockH = hideAutoLines ? 190 : 122;
+    drawCertImageContain(ctx, fullBlockImg, W / 2, blockY, 1220, blockH, useMultiply);
   }
 
   if (!hideAutoLines) {
@@ -1155,10 +1155,10 @@ function renderCertStudioCanvas() {
     const selloImg = cfg.certSelloImg ? getCertAdminImage(cfg.certSelloImg, renderCertStudioCanvas) : null;
 
     if (firma1Img) {
-      drawCertImageContain(ctx, firma1Img, 380, yFirma - 38, 300, 86, useMultiply);
+      drawCertImageContain(ctx, firma1Img, 380, yFirma - 44, 400, 122, useMultiply);
     }
     if (firma2Img) {
-      drawCertImageContain(ctx, firma2Img, 1020, yFirma - 38, 300, 86, useMultiply);
+      drawCertImageContain(ctx, firma2Img, 1020, yFirma - 44, 400, 122, useMultiply);
     }
 
     ctx.strokeStyle = '#475569';
@@ -1189,7 +1189,7 @@ function renderCertStudioCanvas() {
     ctx.fillText(cfg.firmante2Cargo || '1.er Foro Estatal de Mujeres en la Ciencia y Tecnología', 1020, yFirma + 48, 430);
 
     if (selloImg) {
-      drawCertImageContain(ctx, selloImg, W / 2, yFirma - 8, 130, 130, useMultiply);
+      drawCertImageContain(ctx, selloImg, W / 2, yFirma - 10, 180, 180, useMultiply);
     } else {
       ctx.save();
       ctx.beginPath();

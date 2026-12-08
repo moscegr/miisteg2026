@@ -748,16 +748,16 @@ function dibujarConstanciaCanvas(reg) {
   ctx.fillText('«¡Unidas por la ciencia, conectadas por la innovación y comprometidas con Guerrero!»', W / 2, 725);
 
   // Firmas y sellos
-  const yFirma = 815;
+  const yFirma = 830;
   const useMultiply = cfg.certFirmasMultiply !== false;
   const redrawThis = () => dibujarConstanciaCanvas(reg);
   const fullBlockImg = cfg.certFirmasSellosImg ? getCertCustomImage(cfg.certFirmasSellosImg, redrawThis) : null;
   const hideAutoLines = Boolean(cfg.certFirmasSellosImg) && cfg.certFirmasReemplazaTexto !== false;
 
   if (fullBlockImg) {
-    const blockY = hideAutoLines ? 812 : 776;
-    const blockH = hideAutoLines ? 155 : 95;
-    drawCertImageContain(ctx, fullBlockImg, W / 2, blockY, 1140, blockH, useMultiply);
+    const blockY = hideAutoLines ? 818 : 778;
+    const blockH = hideAutoLines ? 190 : 122;
+    drawCertImageContain(ctx, fullBlockImg, W / 2, blockY, 1220, blockH, useMultiply);
   }
 
   if (!hideAutoLines) {
@@ -766,10 +766,10 @@ function dibujarConstanciaCanvas(reg) {
     const selloImg = cfg.certSelloImg ? getCertCustomImage(cfg.certSelloImg, redrawThis) : null;
 
     if (firma1Img) {
-      drawCertImageContain(ctx, firma1Img, 380, yFirma - 38, 300, 86, useMultiply);
+      drawCertImageContain(ctx, firma1Img, 380, yFirma - 44, 400, 122, useMultiply);
     }
     if (firma2Img) {
-      drawCertImageContain(ctx, firma2Img, 1020, yFirma - 38, 300, 86, useMultiply);
+      drawCertImageContain(ctx, firma2Img, 1020, yFirma - 44, 400, 122, useMultiply);
     }
 
     ctx.strokeStyle = '#475569';
@@ -803,7 +803,7 @@ function dibujarConstanciaCanvas(reg) {
 
     // Sello central (imagen personalizada o emblema oficial por defecto)
     if (selloImg) {
-      drawCertImageContain(ctx, selloImg, W / 2, yFirma - 8, 130, 130, useMultiply);
+      drawCertImageContain(ctx, selloImg, W / 2, yFirma - 10, 180, 180, useMultiply);
     } else {
       ctx.save();
       ctx.beginPath();
