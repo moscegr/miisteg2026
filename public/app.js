@@ -562,7 +562,115 @@ function mostrarConfirmacionRegistro(reg) {
   `;
 }
 
-// 8. Módulo de Constancias y Generador HD en Canvas con el Logo Oficial Extraído
+// 8. Módulo de Constancias y Generador HD en Canvas (Solo Asistencia + Encuesta Final)
+const PUBLIC_CERT_HONORIFICS = new Set([
+  'dra', 'dr', 'mtra', 'mtro', 'lic', 'ing', 'prof', 'profa', 'profra',
+  'mt', 'c', 'alumna', 'alumno', 'est', 'estudiante', 'docente', 'maestra', 'maestro', 'cp', 'qfb', 'arq'
+]);
+
+function normalizePublicName(str) {
+  if (!str) return '';
+  const cleaned = String(str)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[.,;:\-_()/]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const tokens = cleaned.split(' ').filter(Boolean);
+  while (tokens.length > 1 && PUBLIC_CERT_HONORIFICS.has(tokens[0])) {
+    tokens.shift();
+  }
+  return tokens.join(' ');
+}
+
+function publicNamesMatch(nameA, nameB) {
+  const a = normalizePublicName(nameA);
+  const b = normalizePublicName(nameB);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const tokA = a.split(' ').filter(t => t.length >= 2);
+  const tokB = b.split(' ').filter(t => t.length >= 2);
+  if (tokA.length < 2 || tokB.length < 2) return false;
+  const setA = new Set(tokA);
+  const setB = new Set(tokB);
+  const [smaller, larger] = tokA.length <= tokB.length ? [tokA, setB] : [tokB, setA];
+  if (smaller.every(t => larger.has(t))) return true;
+  return tokA.filter(t => t.length >= 3 && setB.has(t)).length >= 3;
+}
+
+function mapPublicSectorToRol(sector) {
+  const s = String(sector || '').toLowerCase();
+  if (s.includes('docente')) return 'Docente / Investigadora Asistente';
+  if (s.includes('investigadora') || s.includes('profesionista')) return 'Investigadora / Profesionista';
+  if (s.includes('pública') || s.includes('publica')) return 'Participante Sector Público';
+  if (s.includes('privada')) return 'Participante Sector Privado';
+  if (s.includes('sociedad')) return 'Sociedad Civil';
+  return 'Asistente';
+}
+
+function isPublicEncuestaCompleta(resp) {
+  if (!resp || !resp.respuestas) return false;
+  const a = resp.respuestas;
+  const nombreAsist = (a['q-asistencia-nombre'] || '').trim();
+  const nombreContacto = (a['q-contacto-nombre'] || a['q-nombre'] || '').trim();
+  const emailContacto = (a['q-contacto-correo'] || a['q-correo'] || '').trim().toLowerCase();
+  const confirmacion = (a['q-asistencia-confirmacion'] || '').trim();
+  const consent = String(a['q-consentimiento'] || '').trim().toLowerCase();
+
+  if (!(nombreAsist || nombreContacto || emailContacto)) return false;
+  if (!(confirmacion || nombreAsist)) return false;
+  if (consent.startsWith('no')) return false;
+
+  const ignoredKeys = new Set(['q-asistencia-nombre', 'q-asistencia-confirmacion', 'q-consentimiento']);
+  return Object.keys(a).some(k => {
+    if (ignoredKeys.has(k)) return false;
+    const v = a[k];
+    if (Array.isArray(v)) return v.length > 0;
+    return v !== undefined && v !== null && String(v).trim() !== '';
+  });
+}
+
+function getElegiblesConstanciaPublic() {
+  const regs = appData.registros || [];
+  const resps = appData.encuestaRespuestas || [];
+  const elegibles = [];
+  const seen = new Set();
+
+  resps.forEach(resp => {
+    if (!isPublicEncuestaCompleta(resp)) return;
+    const a = resp.respuestas || {};
+    const nombreAsist = (a['q-asistencia-nombre'] || a['q-contacto-nombre'] || a['q-nombre'] || '').trim();
+    const emailEnc = (a['q-contacto-correo'] || a['q-correo'] || '').trim().toLowerCase();
+
+    let reg = null;
+    if (emailEnc) {
+      reg = regs.find(r => r.email && r.email.trim().toLowerCase() === emailEnc) || null;
+    }
+    if (!reg && nombreAsist) {
+      reg = regs.find(r => publicNamesMatch(nombreAsist, r.nombre)) || null;
+    }
+
+    const folio = reg ? reg.folio : (resp.folio || resp.id);
+    const nombre = reg ? reg.nombre : nombreAsist;
+    const key = reg ? `reg:${reg.folio}` : `enc:${normalizePublicName(nombre) || folio}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+
+    elegibles.push({
+      folio,
+      encuestaFolio: resp.folio || '',
+      nombre,
+      email: reg ? (reg.email || emailEnc) : emailEnc,
+      rol: reg ? (reg.rol || 'Asistente') : mapPublicSectorToRol(a['q-institucion-sector']),
+      turno: reg ? (reg.turno || '') : '',
+      constanciaAprobada: reg ? Boolean(reg.constanciaAprobada || resp.constanciaAprobada) : Boolean(resp.constanciaAprobada)
+    });
+  });
+
+  return elegibles;
+}
+
 function probarFolio(folio) {
   const input = document.getElementById('constanciaQuery');
   if (input) input.value = folio;
@@ -570,7 +678,9 @@ function probarFolio(folio) {
 }
 
 function buscarConstancia() {
-  const q = (document.getElementById('constanciaQuery').value || '').trim().toLowerCase();
+  const rawQuery = (document.getElementById('constanciaQuery').value || '').trim();
+  const q = rawQuery.toLowerCase();
+  const qNorm = normalizePublicName(rawQuery);
   const msgBox = document.getElementById('constanciaResultadosMsg');
   const wrap = document.getElementById('certificatePreviewWrap');
 
@@ -580,35 +690,64 @@ function buscarConstancia() {
     return;
   }
 
-  const resultados = (appData.registros || []).filter(r =>
-    (r.folio && r.folio.toLowerCase().includes(q)) ||
-    (r.email && r.email.toLowerCase().includes(q)) ||
-    (r.nombre && r.nombre.toLowerCase().includes(q))
+  const elegibles = getElegiblesConstanciaPublic();
+  const resultadosElegibles = elegibles.filter(e =>
+    (e.folio && e.folio.toLowerCase().includes(q)) ||
+    (e.encuestaFolio && e.encuestaFolio.toLowerCase().includes(q)) ||
+    (e.email && e.email.toLowerCase().includes(q)) ||
+    (e.nombre && (e.nombre.toLowerCase().includes(q) || (qNorm && normalizePublicName(e.nombre).includes(qNorm))))
   );
 
-  if (resultados.length === 0) {
-    msgBox.innerHTML = `
-      <div style="padding:1rem; border-radius:12px; background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.4); color:#fecaca;">
-        No se encontró ningún registro con <strong>"${escapeHtml(q)}"</strong>. Verifica tus datos o regístrate arriba en la sección de Registro.
-      </div>
-    `;
+  if (resultadosElegibles.length === 0) {
+    // Verificar si se registró al foro pero NO tomó asistencia ni encuesta final
+    const regSinEncuesta = (appData.registros || []).find(r =>
+      (r.folio && r.folio.toLowerCase().includes(q)) ||
+      (r.email && r.email.toLowerCase().includes(q)) ||
+      (r.nombre && (r.nombre.toLowerCase().includes(q) || (qNorm && normalizePublicName(r.nombre).includes(qNorm))))
+    );
+
+    if (regSinEncuesta) {
+      const encuestaAbierta = !(appData.encuestaConfig && appData.encuestaConfig.activa === false);
+      msgBox.innerHTML = `
+        <div style="padding:1.15rem; border-radius:14px; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.45); color:#fecaca;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.4rem;">
+            <strong>⛔ Requisito Incompleto — Folio: ${escapeHtml(regSinEncuesta.folio)}</strong>
+            <span class="tag-chip" style="background:rgba(239,68,68,0.25); color:#fecaca;">Sin Asistencia / Encuesta Final</span>
+          </div>
+          <p style="font-size:0.9rem; color:#f8fafc; margin-bottom:0.35rem;">
+            Participante: <strong>${escapeHtml(regSinEncuesta.nombre)}</strong> (${escapeHtml(regSinEncuesta.rol || 'Asistente')})
+          </p>
+          <p style="font-size:0.84rem; color:#cbd5e1; margin-bottom:${encuestaAbierta ? '0.75rem' : '0'};">
+            Tu inscripción está registrada, pero la constancia oficial <strong>solo se emite a quienes registraron su asistencia y completaron la encuesta final del foro</strong>.
+          </p>
+          ${encuestaAbierta ? `<a href="/encuesta" class="btn btn-teal btn-sm">Ir a Asistencia y Encuesta Final</a>` : ''}
+        </div>
+      `;
+    } else {
+      msgBox.innerHTML = `
+        <div style="padding:1rem; border-radius:12px; background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.4); color:#fecaca;">
+          No se encontró ningún registro con asistencia y encuesta final para <strong>"${escapeHtml(rawQuery)}"</strong>. Verifica que tu nombre o folio coincida con el capturado en el pase de lista.
+        </div>
+      `;
+    }
     wrap.style.display = 'none';
     return;
   }
 
-  const reg = resultados[0];
-  if (!reg.constanciaAprobada) {
+  const reg = resultadosElegibles[0];
+  const liberadaGlobal = Boolean(appData.config && appData.config.constanciasLiberadas);
+  if (!reg.constanciaAprobada && !liberadaGlobal) {
     msgBox.innerHTML = `
       <div style="padding:1.15rem; border-radius:14px; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); color:#fde68a;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.35rem;">
-          <strong>📋 Registro Confirmado — Folio: ${escapeHtml(reg.folio)}</strong>
-          <span class="tag-chip" style="background:rgba(245,158,11,0.25); color:#fef08a;">⏳ Pendiente de Pase de Lista</span>
+          <strong>📋 Asistencia y Encuesta Verificadas — Folio: ${escapeHtml(reg.folio)}</strong>
+          <span class="tag-chip" style="background:rgba(245,158,11,0.25); color:#fef08a;">⏳ Pendiente de Liberación</span>
         </div>
         <p style="font-size:0.9rem; color:#f8fafc; margin-bottom:0.25rem;">
-          Participante: <strong>${escapeHtml(reg.nombre)}</strong> (${escapeHtml(reg.rol)}) • ${escapeHtml(reg.turno || '')}
+          Participante: <strong>${escapeHtml(reg.nombre)}</strong> (${escapeHtml(reg.rol)})
         </p>
         <p style="font-size:0.84rem; color:#cbd5e1;">
-          Tu lugar en el foro está registrado. La descarga de tu constancia oficial se habilitará manualmente una vez que el Comité Organizador realice el pase de lista y valide tu asistencia.
+          Tu asistencia y encuesta final están confirmadas. La descarga de tu constancia se habilitará en cuanto el Comité Organizador apruebe la emisión.
         </p>
       </div>
     `;
@@ -619,9 +758,9 @@ function buscarConstancia() {
   msgBox.innerHTML = `
     <div style="padding:0.9rem 1.2rem; border-radius:12px; background:rgba(13,148,136,0.2); border:1px solid var(--teal-500); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
       <div>
-        ✅ <strong>Constancia Oficial Validada:</strong> ${escapeHtml(reg.nombre)} — <em>${escapeHtml(reg.rol)}</em> (Folio: <strong>${escapeHtml(reg.folio)}</strong>)
+        ✅ <strong>Constancia Oficial Validada (Asistencia y Encuesta):</strong> ${escapeHtml(reg.nombre)} — <em>${escapeHtml(reg.rol)}</em> (Folio: <strong>${escapeHtml(reg.folio)}</strong>)
       </div>
-      ${resultados.length > 1 ? `<small style="color:var(--text-muted);">Mostrando 1 de ${resultados.length} coincidencias</small>` : ''}
+      ${resultadosElegibles.length > 1 ? `<small style="color:var(--text-muted);">Mostrando 1 de ${resultadosElegibles.length} coincidencias</small>` : ''}
     </div>
   `;
 

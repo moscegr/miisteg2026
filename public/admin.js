@@ -15,6 +15,7 @@ let appData = {
 
 let currentSection = 'dashboard';
 let selectedCertFolio = '';
+let certElegibleSearch = '';
 let certLogoImg = null;
 let certTopLeftLogoImg = null;
 const certAdminImgCache = {};
@@ -57,6 +58,133 @@ async function toggleRegistroActivo() {
     { config },
     config.registroActivo ? '🟢 Registro al foro ENCENDIDO (abierto al público)' : '🔴 Registro al foro APAGADO (cerrado al público)'
   );
+}
+
+// ============================================================================
+// REGLA DE ELEGIBILIDAD PARA CONSTANCIAS:
+// Solo personas que registraron ASISTENCIA y completaron la ENCUESTA FINAL
+// ============================================================================
+const CERT_HONORIFICS = new Set([
+  'dra', 'dr', 'mtra', 'mtro', 'lic', 'ing', 'prof', 'profa', 'profra',
+  'mt', 'c', 'alumna', 'alumno', 'est', 'estudiante', 'docente', 'maestra', 'maestro', 'cp', 'qfb', 'arq'
+]);
+
+function normalizePersonName(str) {
+  if (!str) return '';
+  const cleaned = String(str)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[.,;:\-_()/]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const tokens = cleaned.split(' ').filter(Boolean);
+  while (tokens.length > 1 && CERT_HONORIFICS.has(tokens[0])) {
+    tokens.shift();
+  }
+  return tokens.join(' ');
+}
+
+function namesLikelyMatch(nameA, nameB) {
+  const a = normalizePersonName(nameA);
+  const b = normalizePersonName(nameB);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const tokA = a.split(' ').filter(t => t.length >= 2);
+  const tokB = b.split(' ').filter(t => t.length >= 2);
+  if (tokA.length < 2 || tokB.length < 2) return false;
+  const setA = new Set(tokA);
+  const setB = new Set(tokB);
+  const [smaller, larger] = tokA.length <= tokB.length ? [tokA, setB] : [tokB, setA];
+  if (smaller.every(t => larger.has(t))) return true;
+  const commonLong = tokA.filter(t => t.length >= 3 && setB.has(t));
+  return commonLong.length >= 3;
+}
+
+function mapSectorToCertRol(sector) {
+  const s = String(sector || '').toLowerCase();
+  if (s.includes('docente')) return 'Docente / Investigadora Asistente';
+  if (s.includes('investigadora') || s.includes('profesionista')) return 'Investigadora / Profesionista';
+  if (s.includes('pública') || s.includes('publica')) return 'Participante Sector Público';
+  if (s.includes('privada')) return 'Participante Sector Privado';
+  if (s.includes('sociedad')) return 'Sociedad Civil';
+  return 'Asistente';
+}
+
+function isEncuestaConAsistenciaCompleta(resp) {
+  if (!resp || !resp.respuestas) return false;
+  const a = resp.respuestas;
+  const nombreAsist = (a['q-asistencia-nombre'] || '').trim();
+  const nombreContacto = (a['q-contacto-nombre'] || a['q-nombre'] || '').trim();
+  const emailContacto = (a['q-contacto-correo'] || a['q-correo'] || '').trim().toLowerCase();
+  const confirmacion = (a['q-asistencia-confirmacion'] || '').trim();
+  const consent = String(a['q-consentimiento'] || '').trim().toLowerCase();
+
+  if (!(nombreAsist || nombreContacto || emailContacto)) return false;
+  if (!(confirmacion || nombreAsist)) return false;
+  if (consent.startsWith('no')) return false;
+
+  const ignoredKeys = new Set(['q-asistencia-nombre', 'q-asistencia-confirmacion', 'q-consentimiento']);
+  const answeredCount = Object.keys(a).filter(k => {
+    if (ignoredKeys.has(k)) return false;
+    const v = a[k];
+    if (Array.isArray(v)) return v.length > 0;
+    return v !== undefined && v !== null && String(v).trim() !== '';
+  }).length;
+
+  return answeredCount >= 1;
+}
+
+function getElegiblesConstancia() {
+  const regs = appData.registros || [];
+  const resps = appData.encuestaRespuestas || [];
+  const elegibles = [];
+  const seenKeys = new Set();
+
+  resps.forEach((resp, respIdx) => {
+    if (!isEncuestaConAsistenciaCompleta(resp)) return;
+    const a = resp.respuestas || {};
+    const nombreAsist = (a['q-asistencia-nombre'] || a['q-contacto-nombre'] || a['q-nombre'] || '').trim();
+    const emailEnc = (a['q-contacto-correo'] || a['q-correo'] || '').trim().toLowerCase();
+    const confirmacion = (a['q-asistencia-confirmacion'] || '').trim();
+
+    let regIdx = -1;
+    if (emailEnc) {
+      regIdx = regs.findIndex(r => r.email && r.email.trim().toLowerCase() === emailEnc);
+    }
+    if (regIdx === -1 && nombreAsist) {
+      regIdx = regs.findIndex(r => namesLikelyMatch(nombreAsist, r.nombre));
+    }
+
+    const reg = regIdx >= 0 ? regs[regIdx] : null;
+    const folio = reg ? reg.folio : (resp.folio || resp.id);
+    const nombre = reg ? reg.nombre : nombreAsist;
+    const dedupeKey = reg ? `reg:${reg.folio}` : `enc:${normalizePersonName(nombre) || folio}`;
+    if (seenKeys.has(dedupeKey)) return;
+    seenKeys.add(dedupeKey);
+
+    elegibles.push({
+      folio,
+      encuestaFolio: resp.folio || '',
+      encuestaId: resp.id,
+      encuestaIndex: respIdx,
+      registroIndex: regIdx,
+      nombre,
+      email: reg ? (reg.email || emailEnc) : emailEnc,
+      rol: reg ? (reg.rol || 'Asistente') : mapSectorToCertRol(a['q-institucion-sector']),
+      institucion: reg ? (reg.institucion || '') : '',
+      turno: reg ? (reg.turno || '') : '',
+      asistenciaModalidad: /virtual/i.test(confirmacion) ? 'Virtual' : 'Presencial',
+      constanciaAprobada: reg ? Boolean(reg.constanciaAprobada || resp.constanciaAprobada) : Boolean(resp.constanciaAprobada),
+      vinculadoRegistro: Boolean(reg)
+    });
+  });
+
+  return elegibles;
+}
+
+function getElegibleByRegistroIndex(regIdx) {
+  return getElegiblesConstancia().find(e => e.registroIndex === regIdx) || null;
 }
 
 // Filtros del módulo de registros
@@ -182,8 +310,9 @@ async function saveAdminData(partialUpdate, msg = 'Cambios guardados en MongoDB'
 
 function updateSidebarBadges() {
   setText('badgeRegistros', (appData.registros || []).length);
-  const aprobadas = (appData.registros || []).filter(r => r.constanciaAprobada).length;
-  setText('badgeConstancias', `${aprobadas}/${(appData.registros || []).length}`);
+  const elegibles = getElegiblesConstancia();
+  const aprobadas = elegibles.filter(e => e.constanciaAprobada).length;
+  setText('badgeConstancias', `${aprobadas}/${elegibles.length}`);
   setText('badgeEncuesta', (appData.encuestaRespuestas || []).length);
   setText('badgeVideos', (appData.videos || []).length);
   setText('badgePonencias', (appData.ponencias || []).length);
@@ -257,7 +386,9 @@ function renderCurrentSection() {
 // ============================================================================
 function renderDashboardSection(container) {
   const regs = appData.registros || [];
-  const aprobadas = regs.filter(r => r.constanciaAprobada).length;
+  const elegibles = getElegiblesConstancia();
+  const elegiblesByRegIdx = new Map(elegibles.filter(e => e.registroIndex >= 0).map(e => [e.registroIndex, e]));
+  const aprobadas = elegibles.filter(e => e.constanciaAprobada).length;
   const turno1 = regs.filter(r => (r.turno || '').includes('Primer')).length;
   const turno2 = regs.filter(r => (r.turno || '').includes('Segundo')).length;
   const ambosTurnos = regs.filter(r => (r.turno || '').includes('Ambos')).length;
@@ -276,9 +407,9 @@ function renderDashboardSection(container) {
 
       <div class="kpi-card" onclick="switchSection('constancias')">
         <div class="kpi-info">
-          <small>Constancias Aprobadas</small>
-          <strong>${aprobadas} / ${regs.length}</strong>
-          <span>${cfg.constanciasLiberadas ? '🟢 Descarga pública abierta' : '🟡 Validación individual'}</span>
+          <small>Constancias Elegibles</small>
+          <strong>${aprobadas} / ${elegibles.length}</strong>
+          <span>Solo con asistencia + encuesta final</span>
         </div>
         <div class="kpi-icon" style="background:rgba(20,184,166,0.2);">🎓</div>
       </div>
@@ -444,6 +575,7 @@ function renderDashboardSection(container) {
           <tbody>
             ${regs.slice(-8).reverse().map(r => {
               const realIdx = regs.findIndex(item => item.folio === r.folio);
+              const elig = elegiblesByRegIdx.get(realIdx);
               return `
                 <tr>
                   <td><strong style="color:var(--gold-400);">${escapeHtml(r.folio)}</strong></td>
@@ -454,13 +586,15 @@ function renderDashboardSection(container) {
                   <td>${escapeHtml(r.institucion || '')}<br/><small style="color:var(--cyan-400);">${escapeHtml(r.nivel || '')}</small></td>
                   <td><span class="chip">${escapeHtml(r.rol || 'Asistente')}</span><br/><small>${escapeHtml(r.turno || '')}</small></td>
                   <td>
-                    <button type="button" class="btn btn-sm ${r.constanciaAprobada ? 'btn-teal' : 'btn-outline'}" onclick="toggleAprobarConstancia(${realIdx})">
-                      ${r.constanciaAprobada ? '✅ Aprobada' : '⏳ Pendiente'}
-                    </button>
+                    ${elig ? `
+                      <button type="button" class="btn btn-sm ${elig.constanciaAprobada ? 'btn-teal' : 'btn-outline'}" onclick="toggleAprobarConstancia(${realIdx})">
+                        ${elig.constanciaAprobada ? '✅ Aprobada' : '⏳ Pendiente'}
+                      </button>
+                    ` : `<span class="chip" style="background:rgba(239,68,68,0.16); color:#fca5a5;">⛔ Sin asistencia/encuesta</span>`}
                   </td>
                   <td>
                     <div style="display:flex; gap:0.35rem;">
-                      <button type="button" class="btn btn-gold btn-sm" onclick="abrirConstanciaEnStudio('${escapeHtml(r.folio)}')">🎓 Constancia</button>
+                      ${elig ? `<button type="button" class="btn btn-gold btn-sm" onclick="abrirConstanciaEnStudio('${escapeHtml(r.folio)}')">🎓 Constancia</button>` : ''}
                       <button type="button" class="btn btn-outline btn-sm" onclick="abrirModalRegistro(${realIdx})">✏️ Editar</button>
                     </div>
                   </td>
@@ -479,8 +613,10 @@ function renderDashboardSection(container) {
 // ============================================================================
 function renderRegistrosSection(container) {
   const regs = appData.registros || [];
+  const elegibles = getElegiblesConstancia();
+  const elegiblesByRegIdx = new Map(elegibles.filter(e => e.registroIndex >= 0).map(e => [e.registroIndex, e]));
 
-  const filtrados = regs.filter(r => {
+  const filtrados = regs.filter((r, idx) => {
     const q = regSearchQuery.toLowerCase();
     const matchQ = !q ||
       (r.folio && r.folio.toLowerCase().includes(q)) ||
@@ -489,12 +625,14 @@ function renderRegistrosSection(container) {
       (r.telefono && r.telefono.toLowerCase().includes(q)) ||
       (r.institucion && r.institucion.toLowerCase().includes(q));
 
+    const elig = elegiblesByRegIdx.get(idx);
     const matchRol = regFilterRol === 'TODOS' || r.rol === regFilterRol;
     const matchTurno = regFilterTurno === 'TODOS' || (r.turno && r.turno.includes(regFilterTurno));
     const matchEstado =
       regFilterEstado === 'TODOS' ||
-      (regFilterEstado === 'APROBADA' && r.constanciaAprobada) ||
-      (regFilterEstado === 'PENDIENTE' && !r.constanciaAprobada);
+      (regFilterEstado === 'ELEGIBLE' && Boolean(elig)) ||
+      (regFilterEstado === 'APROBADA' && Boolean(elig && elig.constanciaAprobada)) ||
+      (regFilterEstado === 'PENDIENTE' && (!elig || !elig.constanciaAprobada));
 
     return matchQ && matchRol && matchTurno && matchEstado;
   });
@@ -514,7 +652,7 @@ function renderRegistrosSection(container) {
             ➕ Registrar Participante
           </button>
           <button type="button" class="btn btn-teal btn-sm" onclick="aprobarTodasLasConstancias()">
-            ✅ Aprobar Todas las Constancias
+            ✅ Aprobar Elegibles (${elegibles.length})
           </button>
           <button type="button" class="btn btn-gold btn-sm" onclick="exportarRegistrosCSV()">
             📊 Exportar a Excel (CSV)
@@ -552,8 +690,9 @@ function renderRegistrosSection(container) {
         </select>
         <select class="form-control" onchange="regFilterEstado = this.value; renderCurrentSection();">
           <option value="TODOS" ${regFilterEstado === 'TODOS' ? 'selected' : ''}>Constancias: Todas</option>
+          <option value="ELEGIBLE" ${regFilterEstado === 'ELEGIBLE' ? 'selected' : ''}>📋 Con Asistencia + Encuesta</option>
           <option value="APROBADA" ${regFilterEstado === 'APROBADA' ? 'selected' : ''}>✅ Sólo Aprobadas</option>
-          <option value="PENDIENTE" ${regFilterEstado === 'PENDIENTE' ? 'selected' : ''}>⏳ Sólo Pendientes</option>
+          <option value="PENDIENTE" ${regFilterEstado === 'PENDIENTE' ? 'selected' : ''}>⏳ Sin Aprobar / Sin Asistencia</option>
         </select>
       </div>
 
@@ -572,6 +711,7 @@ function renderRegistrosSection(container) {
           <tbody>
             ${filtrados.map(r => {
               const idx = regs.findIndex(item => item.folio === r.folio);
+              const elig = elegiblesByRegIdx.get(idx);
               return `
                 <tr>
                   <td><strong style="color:var(--gold-400);">${escapeHtml(r.folio)}</strong></td>
@@ -590,17 +730,22 @@ function renderRegistrosSection(container) {
                     <small style="color:var(--gold-400);">${escapeHtml(r.eje || '')}</small>
                   </td>
                   <td>
-                    <button
-                      type="button"
-                      class="btn btn-sm ${r.constanciaAprobada ? 'btn-teal' : 'btn-outline'}"
-                      onclick="toggleAprobarConstancia(${idx})"
-                    >
-                      ${r.constanciaAprobada ? '✅ Aprobada' : '⏳ Pendiente'}
-                    </button>
+                    ${elig ? `
+                      <button
+                        type="button"
+                        class="btn btn-sm ${elig.constanciaAprobada ? 'btn-teal' : 'btn-outline'}"
+                        onclick="toggleAprobarConstancia(${idx})"
+                      >
+                        ${elig.constanciaAprobada ? '✅ Aprobada' : '⏳ Pendiente'}
+                      </button>
+                      <div style="margin-top:0.25rem;"><small style="color:#5eead4;">📋 Asistencia + Encuesta (${escapeHtml(elig.asistenciaModalidad)})</small></div>
+                    ` : `
+                      <span class="chip" style="background:rgba(239,68,68,0.16); color:#fca5a5;">⛔ Sin asistencia/encuesta</span>
+                    `}
                   </td>
                   <td>
                     <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
-                      <button type="button" class="btn btn-gold btn-sm" title="Ver o Descargar Constancia" onclick="abrirConstanciaEnStudio('${escapeHtml(r.folio)}')">🎓</button>
+                      <button type="button" class="btn btn-gold btn-sm" title="${elig ? 'Ver o Descargar Constancia' : 'Requiere asistencia y encuesta final'}" ${elig ? '' : 'disabled style="opacity:0.4; cursor:not-allowed;"'} onclick="abrirConstanciaEnStudio('${escapeHtml(r.folio)}')">🎓</button>
                       <button type="button" class="btn btn-outline btn-sm" title="Editar Datos" onclick="abrirModalRegistro(${idx})">✏️</button>
                       <button type="button" class="btn btn-danger btn-sm" title="Eliminar Registro" onclick="eliminarItemColeccion('registros', ${idx})">🗑️</button>
                     </div>
@@ -789,16 +934,40 @@ function imprimirListaAsistencia() {
 // 3. MÓDULO: CENTRO DE CONSTANCIAS Y ESTUDIO DE EMISIÓN
 // ============================================================================
 function abrirConstanciaEnStudio(folio) {
-  selectedCertFolio = folio;
+  const elig = getElegiblesConstancia().find(e => e.folio === folio || e.encuestaFolio === folio);
+  if (!elig) {
+    showToast('⛔ Solo se puede emitir constancia a quienes tomaron asistencia y respondieron la encuesta final.');
+    return;
+  }
+  selectedCertFolio = elig.folio;
   switchSection('constancias');
 }
 
 function renderConstanciasSection(container) {
   const regs = appData.registros || [];
+  const elegibles = getElegiblesConstancia();
   const cfg = appData.config || {};
-  if (!selectedCertFolio && regs.length > 0) {
-    selectedCertFolio = regs[0].folio;
+
+  const qNorm = normalizePersonName(certElegibleSearch);
+  const qRaw = certElegibleSearch.trim().toLowerCase();
+  const elegiblesFiltrados = elegibles.filter(e => {
+    if (!qRaw) return true;
+    return (
+      (e.folio && e.folio.toLowerCase().includes(qRaw)) ||
+      (e.encuestaFolio && e.encuestaFolio.toLowerCase().includes(qRaw)) ||
+      (e.nombre && normalizePersonName(e.nombre).includes(qNorm || qRaw)) ||
+      (e.email && e.email.toLowerCase().includes(qRaw))
+    );
+  });
+
+  if (!elegiblesFiltrados.some(e => e.folio === selectedCertFolio)) {
+    selectedCertFolio = elegiblesFiltrados.length > 0 ? elegiblesFiltrados[0].folio : '';
   }
+
+  const selectedElig = elegibles.find(e => e.folio === selectedCertFolio) || null;
+  const aprobadasCount = elegibles.filter(e => e.constanciaAprobada).length;
+  const vinculadosCount = elegibles.filter(e => e.vinculadoRegistro).length;
+  const soloEncuestaCount = elegibles.length - vinculadosCount;
 
   container.innerHTML = `
     <div class="live-studio-grid">
@@ -807,35 +976,60 @@ function renderConstanciasSection(container) {
         <div class="panel-header">
           <div>
             <h3>🎓 Estudio y Emisión de Constancias Oficiales</h3>
-            <p>Selecciona cualquier participante registrada para previsualizar, descargar o imprimir su constancia</p>
+            <p>Emisión restringida exclusivamente a participantes con <strong>Asistencia y Encuesta Final</strong> completada</p>
           </div>
+        </div>
+
+        <div style="margin-bottom:1rem; padding:0.85rem 1rem; border-radius:12px; background:rgba(20,184,166,0.12); border:1px solid rgba(20,184,166,0.4); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+          <div style="font-size:0.84rem;">
+            <strong style="color:#5eead4;">✅ ${elegibles.length} personas elegibles para constancia</strong>
+            <span style="color:var(--text-muted);"> (de ${regs.length} registrados) • ${vinculadosCount} con pre-registro + ${soloEncuestaCount} pase de lista directo</span>
+          </div>
+          <span class="chip teal">Aprobadas: ${aprobadasCount} / ${elegibles.length}</span>
         </div>
 
         <div class="form-grid" style="margin-bottom:1.1rem;">
           <div class="form-group full">
-            <label>Seleccionar Participante Registrada (${regs.length} en padrón)</label>
-            <select class="form-control" id="studioSelectReg" onchange="selectedCertFolio = this.value; renderCertStudioCanvas();">
-              ${regs.map(r => `
-                <option value="${escapeHtml(r.folio)}" ${r.folio === selectedCertFolio ? 'selected' : ''}>
-                  ${escapeHtml(r.folio)} — ${escapeHtml(r.nombre)} (${escapeHtml(r.rol)}) [${r.constanciaAprobada ? '✅ Aprobada' : '⏳ Pendiente'}]
-                </option>
-              `).join('')}
+            <label>Buscar Participante Elegible (con Asistencia y Encuesta Final)</label>
+            <input
+              type="text"
+              class="form-control"
+              placeholder="🔍 Filtrar por nombre, folio de registro o folio de encuesta..."
+              value="${escapeHtml(certElegibleSearch)}"
+              oninput="certElegibleSearch = this.value; renderCurrentSection();"
+            />
+          </div>
+          <div class="form-group full">
+            <label>Seleccionar Participante Elegible (${elegiblesFiltrados.length} mostradas de ${elegibles.length})</label>
+            <select class="form-control" id="studioSelectReg" onchange="selectedCertFolio = this.value; renderCurrentSection();" ${elegiblesFiltrados.length === 0 ? 'disabled' : ''}>
+              ${elegiblesFiltrados.length === 0
+                ? `<option value="">— No hay participantes elegibles con asistencia y encuesta final —</option>`
+                : elegiblesFiltrados.map(e => `
+                  <option value="${escapeHtml(e.folio)}" ${e.folio === selectedCertFolio ? 'selected' : ''}>
+                    ${escapeHtml(e.folio)} — ${escapeHtml(e.nombre)} (${escapeHtml(e.rol)}) [${escapeHtml(e.asistenciaModalidad)}] [${e.constanciaAprobada ? '✅ Aprobada' : '⏳ Pendiente'}]
+                  </option>
+                `).join('')}
             </select>
           </div>
         </div>
 
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.6rem; margin-bottom:1rem;">
           <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-            <button type="button" class="btn btn-teal btn-sm" onclick="descargarStudioCertPNG()">
+            <button type="button" class="btn btn-teal btn-sm" onclick="descargarStudioCertPNG()" ${selectedElig ? '' : 'disabled style="opacity:0.45;"'}>
               ⬇️ Descargar Constancia PNG (HD)
             </button>
-            <button type="button" class="btn btn-primary btn-sm" onclick="imprimirStudioCertPDF()">
+            <button type="button" class="btn btn-primary btn-sm" onclick="imprimirStudioCertPDF()" ${selectedElig ? '' : 'disabled style="opacity:0.45;"'}>
               🖨️ Imprimir / Guardar en PDF
             </button>
+            ${selectedElig ? `
+              <button type="button" class="btn btn-sm ${selectedElig.constanciaAprobada ? 'btn-outline' : 'btn-gold'}" onclick="toggleAprobarElegibleStudio('${escapeHtml(selectedElig.folio)}')">
+                ${selectedElig.constanciaAprobada ? '✅ Aprobada (Quitar)' : '✔ Aprobar Esta Constancia'}
+              </button>
+            ` : ''}
           </div>
           <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-            <button type="button" class="btn btn-gold btn-sm" onclick="aprobarTodasLasConstancias()">
-              ✅ Aprobar Todas (${regs.length})
+            <button type="button" class="btn btn-gold btn-sm" onclick="aprobarTodasLasConstancias()" ${elegibles.length > 0 ? '' : 'disabled style="opacity:0.45;"'}>
+              ✅ Aprobar Solo Elegibles (${elegibles.length})
             </button>
           </div>
         </div>
@@ -1034,13 +1228,23 @@ async function guardarConfigConstancias(e) {
 function renderCertStudioCanvas() {
   const canvas = document.getElementById('adminCertCanvas');
   if (!canvas) return;
-  const regs = appData.registros || [];
-  const reg = regs.find(r => r.folio === selectedCertFolio) || regs[0];
-  if (!reg) return;
-
+  const elegibles = getElegiblesConstancia();
+  const reg = elegibles.find(e => e.folio === selectedCertFolio) || null;
   const ctx = canvas.getContext('2d');
   const W = canvas.width;
   const H = canvas.height;
+  if (!reg) {
+    ctx.fillStyle = '#130c2e';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.textAlign = 'center';
+    ctx.font = '800 30px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('Sin participantes elegibles para emitir constancia', W / 2, H / 2 - 18);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '500 20px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('Solo pueden generar constancia quienes registraron asistencia y completaron la encuesta final.', W / 2, H / 2 + 24);
+    return;
+  }
   const cfg = appData.config || {};
 
   const bgGrad = ctx.createLinearGradient(0, 0, W, H);
@@ -1231,16 +1435,26 @@ function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
 }
 
 function descargarStudioCertPNG() {
+  const elig = getElegiblesConstancia().find(e => e.folio === selectedCertFolio);
+  if (!elig) {
+    showToast('⛔ Selecciona una participante elegible (con asistencia y encuesta final).');
+    return;
+  }
   const canvas = document.getElementById('adminCertCanvas');
   if (!canvas) return;
   const link = document.createElement('a');
-  link.download = `Constancia-${selectedCertFolio || 'MIISTEG'}.png`;
+  link.download = `Constancia-${elig.folio || 'MIISTEG'}.png`;
   link.href = canvas.toDataURL('image/png');
   link.click();
   showToast('Constancia descargada en PNG HD');
 }
 
 function imprimirStudioCertPDF() {
+  const elig = getElegiblesConstancia().find(e => e.folio === selectedCertFolio);
+  if (!elig) {
+    showToast('⛔ Selecciona una participante elegible (con asistencia y encuesta final).');
+    return;
+  }
   const canvas = document.getElementById('adminCertCanvas');
   if (!canvas) return;
   const dataUrl = canvas.toDataURL('image/png');
@@ -2165,13 +2379,61 @@ async function guardarConfigGeneral(e) {
 async function toggleAprobarConstancia(idx) {
   const registros = [...(appData.registros || [])];
   if (!registros[idx]) return;
-  registros[idx].constanciaAprobada = !registros[idx].constanciaAprobada;
-  await saveAdminData({ registros }, `Constancia ${registros[idx].folio}: ${registros[idx].constanciaAprobada ? 'Aprobada' : 'Pendiente'}`);
+  const elig = getElegibleByRegistroIndex(idx);
+  if (!elig) {
+    showToast('⛔ No se puede aprobar: esta persona no registró asistencia ni completó la encuesta final.');
+    return;
+  }
+  const nextApproved = !Boolean(registros[idx].constanciaAprobada);
+  registros[idx] = { ...registros[idx], constanciaAprobada: nextApproved };
+  const encuestaRespuestas = [...(appData.encuestaRespuestas || [])];
+  if (elig.encuestaIndex >= 0 && encuestaRespuestas[elig.encuestaIndex]) {
+    encuestaRespuestas[elig.encuestaIndex] = { ...encuestaRespuestas[elig.encuestaIndex], constanciaAprobada: nextApproved };
+  }
+  await saveAdminData(
+    { registros, encuestaRespuestas },
+    `Constancia ${registros[idx].folio}: ${nextApproved ? 'Aprobada' : 'Pendiente'}`
+  );
+}
+
+async function toggleAprobarElegibleStudio(folio) {
+  const elig = getElegiblesConstancia().find(e => e.folio === folio);
+  if (!elig) return;
+  const nextApproved = !elig.constanciaAprobada;
+  const registros = [...(appData.registros || [])];
+  const encuestaRespuestas = [...(appData.encuestaRespuestas || [])];
+
+  if (elig.registroIndex >= 0 && registros[elig.registroIndex]) {
+    registros[elig.registroIndex] = { ...registros[elig.registroIndex], constanciaAprobada: nextApproved };
+  }
+  if (elig.encuestaIndex >= 0 && encuestaRespuestas[elig.encuestaIndex]) {
+    encuestaRespuestas[elig.encuestaIndex] = { ...encuestaRespuestas[elig.encuestaIndex], constanciaAprobada: nextApproved };
+  }
+  await saveAdminData(
+    { registros, encuestaRespuestas },
+    `Constancia ${elig.folio} (${elig.nombre}): ${nextApproved ? 'Aprobada' : 'Pendiente'}`
+  );
 }
 
 async function aprobarTodasLasConstancias() {
-  const registros = (appData.registros || []).map(r => ({ ...r, constanciaAprobada: true }));
-  await saveAdminData({ registros }, 'Todas las constancias fueron aprobadas');
+  const elegibles = getElegiblesConstancia();
+  const elegibleRegIndices = new Set(elegibles.filter(e => e.registroIndex >= 0).map(e => e.registroIndex));
+  const elegibleEncIds = new Set(elegibles.map(e => e.encuestaId));
+
+  // Solo aprueba a quienes tomaron asistencia + encuesta final; bloquea al resto
+  const registros = (appData.registros || []).map((r, idx) => ({
+    ...r,
+    constanciaAprobada: elegibleRegIndices.has(idx)
+  }));
+  const encuestaRespuestas = (appData.encuestaRespuestas || []).map(resp => ({
+    ...resp,
+    constanciaAprobada: elegibleEncIds.has(resp.id)
+  }));
+
+  await saveAdminData(
+    { registros, encuestaRespuestas },
+    `✅ ${elegibles.length} constancias aprobadas (exclusivamente participantes con asistencia y encuesta final)`
+  );
 }
 
 async function eliminarItemColeccion(coleccion, idx) {
